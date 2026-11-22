@@ -594,13 +594,84 @@ body {
   transition: width 0.2s linear;
 }
 
+.fh-hr-hero {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  margin: 0.35rem 0 0;
+  flex-wrap: nowrap;
+}
+
 .fh-bpm {
   font-family: var(--font-display);
-  font-size: clamp(4.5rem, 12vw, 6.5rem);
+  font-size: clamp(3.6rem, 10vw, 5.5rem);
   font-weight: 600;
   letter-spacing: -0.05em;
-  line-height: 0.95;
+  line-height: 1;
+  margin: 0;
+}
+
+.fh-hr-unit {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+  line-height: 1;
+  padding-bottom: 0.35em;
+  flex-shrink: 0;
+}
+
+.fh-hr-range {
   margin: 0.4rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.fh-hr-method {
+  margin: 0.35rem 0 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.fh-hr-compare {
+  margin-top: 0.75rem;
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+}
+
+.fh-hr-row {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr auto;
+  align-items: baseline;
+  gap: 0.45rem;
+  font-size: 0.9rem;
+}
+
+.fh-hr-label {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.fh-hr-row strong {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.fh-hr-meta {
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-align: right;
+  max-width: 9.5rem;
+  line-height: 1.25;
 }
 
 .fh-tag {

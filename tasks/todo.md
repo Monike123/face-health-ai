@@ -26,8 +26,11 @@ Plan approved and executed.
 ## Phase D — Python API (Deploy D)
 - [x] WS7 `backend/` FastAPI on Vercel → https://facehealth-api.vercel.app
 
-## Phase E — Training (blocked on datasets)
-- [ ] UBFC on disk → classical MAE ≤ 2.5 → Kaggle PhysNet (not blocking demo)
+## Phase E — Training (Dataset1 + SCAMPS scarce-data path)
+- [x] UBFC Dataset1 on disk (8 clips); Dataset2 skipped (space)
+- [x] `scripts/prepare_rppg_tensors.py` + ProcessedRppgDataset + Hybrid loss + LOSO CLI
+- [ ] You run: prepare → POS bench → SCAMPS pretrain → LOSO folds 0–7 → aggregate → train-all (see STATUS.md)
+- [ ] Deploy/ONNX only if `artifacts/loso_summary.json` beats_pos
 
 ## QA / ship
 - [x] lint / test / build (web) + pytest / ruff / mypy (Python)
@@ -39,7 +42,7 @@ Plan approved and executed.
 - Neon works from Vercel; local ISP DNS blocks Neon hostnames — migrate via production `/api/v1/migrate`.
 - Resend Marketplace requires a domain; email is soft-fail until key/domain is set.
 - Device Gates A/B/C still need your laptop + phone checks.
-- Phase E blocked until UBFC is on disk.
+- Phase E: D1+SCAMPS code ready; you run train/LOSO locally (no Dataset2 / no YOLO).
 
 ## Earlier (kept)
 - [x] M0 + M1 live HUD

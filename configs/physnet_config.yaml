@@ -1,10 +1,65 @@
-# PhysNet smoke / full-train defaults
-frames: 64
-height: 36
-width: 36
-batch_size: 2
-epochs_smoke: 3
-lr: 0.001
-# Full train (cloud): raise frames to 128, height/width 72+, epochs 30+
+# PhysNet scarce-data defaults (UBFC-1 + SCAMPS) — single source of truth
+mode: full
 device: auto
-checkpoint: models/checkpoints/physnet_smoke.pt
+seed: 42
+fps: 30.0
+
+frames: 128
+height: 96
+width: 96
+
+# Accuracy path (breaks old 16-ch ckpts — retrain)
+base_channels: 32
+gated_tcn: true
+motion_stem: true
+# Phase 7 ladder — leave false until G1 + more data
+wider_48: false
+ssm_backbone: false
+phase_net: false
+
+# Live fusion defaults (Phase 5 calibration starting point)
+pos_prior_weight: 0.35
+sqi_gate: 0.30
+lstm_gate: 0.45
+overfit_gap_bpm: 1.5
+
+batch_size: 2
+grad_accum: 4
+lr: 0.0003
+weight_decay: 0.01
+grad_clip: 1.0
+amp: true
+augment: true
+domain_aug: true
+freq_loss_weight: 0.5
+harmonic_loss_weight: 0.15
+
+# Dense overlapping windows (index-only; stride 32 saves RAM on CPU)
+stride: 32
+max_frames_per_clip: 1200
+
+epochs_smoke: 3
+epochs_full: 35
+pretrain_epochs: 15
+early_stop_patience: 12
+
+processed_ubfc: data/processed/ubfc_d1
+processed_scamps: data/processed/scamps
+processed_pure: data/processed/pure  # after request + prepare_rppg_tensors
+use_pure: false  # set true once PURE npz exist (appends to train pool)
+data_root: data/raw/UBFC-rPPG  # legacy discover path / POS bench
+
+split:
+  seed: 42
+  train_frac: 0.7
+  val_frac: 0.15
+  test_frac: 0.15
+
+checkpoint_dir: models/checkpoints
+best_name: physnet_ubfc_best.pt
+smoke_name: physnet_ubfc_smoke.pt
+last_name: physnet_ubfc_last.pt
+pretrain_name: physnet_scamps_pretrain.pt
+profile_out: models/profiles/physnet_ubfc.yaml
+log_jsonl: artifacts/physnet_train.jsonl
+loso_dir: artifacts/loso

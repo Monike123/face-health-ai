@@ -14,7 +14,9 @@ Update this file whenever dependencies change. **AGPL is banned in the product p
 | pytest / ruff / mypy | dev | MIT/MIT/MIT | Dev only | CI |
 | MediaPipe Tasks | TBD pin | Apache-2.0 | Planned M1 | FaceLandmarker — preferred |
 | OpenCV YuNet | TBD | Apache-2.0 weights | Optional | Multi-face only |
-| ONNX Runtime | TBD | MIT | Planned M4/M5 | Desktop + Web |
+| ONNX Runtime | >=1.17 | MIT | Yes (edge + web dual) | Desktop export/parity; `onnxruntime-web` in browser |
+| onnx | >=1.16 | Apache-2.0 | Dev/export | PhysNet `torch.onnx.export` helper |
+| onnxruntime-web | ^1.17 | MIT | Yes (web experimental) | In-browser PhysNet; classical POS remains default |
 | PyTorch | TBD | BSD-style | Train / research | Cloud train extras |
 | FastAPI / Uvicorn | >=0.110 / >=0.27 | MIT / BSD | Yes (web v0.1) | `/api/v1/scan` backend |
 | clerk-backend-api | >=1.0 | MIT | Yes (web v0.1) | Session token verification |

@@ -12,6 +12,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # ML/CUDA train stays local — CI is synthetic PhysNet shapes only (skip if no torch).
       - run: pip install -U pip && pip install -e ".[dev,api]"
       - run: ruff check src tests
       - run: mypy src/facehealth

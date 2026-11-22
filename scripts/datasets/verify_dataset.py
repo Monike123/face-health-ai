@@ -10,17 +10,20 @@ RAW = ROOT / "data" / "raw"
 
 
 def verify_ubfc(root: Path) -> int:
-    # Accept either data/raw/UBFC-rPPG/subject1/... or nested DATASET_2
-    subjects = sorted(root.glob("**/subject*/vid.avi"))
-    gts = sorted(root.glob("**/subject*/ground_truth.txt"))
-    print(f"UBFC videos: {len(subjects)}")
-    print(f"UBFC GT files: {len(gts)}")
-    if len(subjects) == 0:
-        print("FAIL: no subject*/vid.avi found under", root)
+    """Accept Dataset2 subject*/ground_truth.txt or Dataset1 */gtdump.xmp."""
+    from facehealth.datasets.ubfc import discover_ubfc_clips
+
+    clips = discover_ubfc_clips(root)
+    d1 = sum(1 for c in clips if c.kind == "dataset1")
+    d2 = sum(1 for c in clips if c.kind == "dataset2")
+    print(f"UBFC clips: {len(clips)} (dataset1={d1}, dataset2={d2})")
+    if not clips:
+        print("FAIL: no vid.avi + gtdump.xmp|ground_truth.txt under", root)
         return 1
-    # DATASET_2 shares 42
-    if len(subjects) < 8:
+    if len(clips) < 8:
         print("WARN: fewer than 8 videos — incomplete?")
+    if d1 and not d2:
+        print("NOTE: Dataset1 only — official 42-video MAE gate needs Dataset2")
     print("OK: UBFC layout looks usable")
     return 0
 

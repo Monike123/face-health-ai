@@ -37,6 +37,7 @@ class FeaturesConfig(BaseModel):
     deepphys: bool = False
     physformer: bool = False
     phase_net: bool = False
+    ssm_backbone: bool = False
     ttt: bool = False
     blood_pressure: bool = True  # ADR-004 pitch demo
     spo2: bool = True

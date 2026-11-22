@@ -16,6 +16,13 @@ import {
   type QualityFlags,
 } from "@/lib/quality";
 import { namedRoiPolygons, sampleRoiRgb } from "@/lib/roi";
+import {
+  CropRing,
+  cropFaceRgb,
+  inferPhysNetHr,
+  preloadPhysNet,
+  type PhysNetResult,
+} from "@/lib/physnetOrt";
 
 /** Fixed capture window — progress/animation locked to this clock. */
 const TARGET_DESKTOP_S = 35;
@@ -56,7 +63,7 @@ const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERS
 const MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 /** Backend / feedback only — never shown in UI. */
-const APP_VERSION = "0.2.1";
+const APP_VERSION = "0.3.0";
 
 type Phase =
   | "consent"
@@ -199,6 +206,9 @@ export default function ScanClient({
   const [refDevice, setRefDevice] = useState("");
   const [comment, setComment] = useState("");
   const [traceConsent, setTraceConsent] = useState(false);
+  /** Classical POS is always default; PhysNet is opt-in research. */
+  const [usePhysNet, setUsePhysNet] = useState(false);
+  const [physnetResult, setPhysnetResult] = useState<PhysNetResult | null>(null);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
@@ -221,6 +231,14 @@ export default function ScanClient({
   const targetSecondsRef = useRef(defaultTargetSeconds());
   const submittingRef = useRef(false);
   const steadyLightRef = useRef(false);
+  const usePhysNetRef = useRef(false);
+  const cropRingRef = useRef(new CropRing());
+  const lastCropRef = useRef(0);
+
+  useEffect(() => {
+    usePhysNetRef.current = usePhysNet;
+    if (usePhysNet) preloadPhysNet();
+  }, [usePhysNet]);
 
   useEffect(() => {
     if (phase !== "consent" || preloadStarted.current) return;
@@ -529,6 +547,12 @@ export default function ScanClient({
         } else {
           s.missed++;
         }
+        // PhysNet crop buffer (on-device) — ~10 Hz when toggle on
+        if (usePhysNetRef.current && face && video && now - lastCropRef.current > 100) {
+          lastCropRef.current = now;
+          const rgba = cropFaceRgb(video, face);
+          if (rgba) cropRingRef.current.push(rgba);
+        }
         // Time-only progress — never sample-driven (keeps ring/sweep/timer in sync)
         let prog = Math.min(1, elapsed / target);
         if (extendingRef.current) prog = Math.max(prog, progressRef.current);
@@ -579,6 +603,8 @@ export default function ScanClient({
   async function beginScan() {
     const target = defaultTargetSeconds();
     samplesRef.current = { t: [], rgb: [], phase: [], missed: 0, start: null };
+    cropRingRef.current.clear();
+    lastCropRef.current = 0;
     targetSecondsRef.current = target;
     setTargetSeconds(target);
     setSecondsLeft(target);
@@ -587,6 +613,7 @@ export default function ScanClient({
     steadyLightRef.current = steadyLight;
     setExtending(false);
     setLiveBpm(null);
+    setPhysnetResult(null);
     setSampleCount(0);
     setScanProgress(0);
     setFlashPhase("W");
@@ -646,6 +673,12 @@ export default function ScanClient({
         const local = analyzeScan(tRel, s.rgb, localOpts);
         data = { ...local, scan_id: data.scan_id || local.scan_id };
       }
+      if (usePhysNetRef.current) {
+        const pn = await inferPhysNetHr(cropRingRef.current, data.hr_bpm);
+        setPhysnetResult(pn);
+      } else {
+        setPhysnetResult(null);
+      }
       setResult(data);
       setPhase("result");
       try {
@@ -655,7 +688,14 @@ export default function ScanClient({
       }
     } catch {
       try {
-        setResult(analyzeScan(tRel, s.rgb, localOpts));
+        const local = analyzeScan(tRel, s.rgb, localOpts);
+        if (usePhysNetRef.current) {
+          const pn = await inferPhysNetHr(cropRingRef.current, local.hr_bpm);
+          setPhysnetResult(pn);
+        } else {
+          setPhysnetResult(null);
+        }
+        setResult(local);
         setPhase("result");
       } catch {
         fail("Network error. Check your connection and try again.");
@@ -806,6 +846,26 @@ export default function ScanClient({
                   />
                   <span>Steady light only (skip RGB flash — SpO2 proxy may be unavailable)</span>
                 </label>
+                <label
+                  style={{
+                    display: "flex",
+                    gap: "0.5rem",
+                    alignItems: "flex-start",
+                    marginTop: "0.65rem",
+                    fontSize: "0.85rem",
+                    color: "var(--muted)",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={usePhysNet}
+                    onChange={(e) => setUsePhysNet(e.target.checked)}
+                  />
+                  <span>
+                    PhysNet research (experimental) — runs on-device via ONNX; falls back to
+                    classical if it fails
+                  </span>
+                </label>
               </>
             )}
             {phase === "scanning" && (
@@ -890,16 +950,36 @@ export default function ScanClient({
             <h2 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 600, color: "var(--muted)" }}>
               Estimated heart rate
             </h2>
-            <p className="fh-bpm">
-              {Math.round(result.hr_bpm ?? 72)}
-              <span style={{ marginLeft: "0.4rem", fontSize: "1rem", color: "var(--muted)" }}>
-                BPM
-              </span>
-            </p>
+            <div className="fh-hr-hero">
+              <p className="fh-bpm">{Math.round(result.hr_bpm ?? 72)}</p>
+              <p className="fh-hr-unit">BPM</p>
+            </div>
             {result.hr_lo !== null && result.hr_hi !== null && (
-              <p style={{ margin: "0.35rem 0 0", color: "var(--muted)", fontSize: "0.9rem" }}>
+              <p className="fh-hr-range">
                 Likely range {result.hr_lo}–{result.hr_hi} BPM
               </p>
+            )}
+            {physnetResult ? (
+              <div className="fh-hr-compare" aria-label="Method comparison">
+                <div className="fh-hr-row">
+                  <span className="fh-hr-label">Classical</span>
+                  <strong>{Math.round(result.hr_bpm ?? 72)} BPM</strong>
+                  <span className="fh-hr-meta">default · POS</span>
+                </div>
+                <div className="fh-hr-row">
+                  <span className="fh-hr-label">PhysNet</span>
+                  <strong>
+                    {physnetResult.hr_bpm != null ? `${physnetResult.hr_bpm} BPM` : "—"}
+                  </strong>
+                  <span className="fh-hr-meta">
+                    {physnetResult.source === "physnet"
+                      ? "experimental · on-device"
+                      : `fell back${physnetResult.error ? ` · ${physnetResult.error}` : ""}`}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <p className="fh-hr-method">Classical POS</p>
             )}
             <div className="fh-conf">
               <div className="fh-conf-bar" aria-hidden>

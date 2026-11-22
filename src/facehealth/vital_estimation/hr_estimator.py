@@ -44,7 +44,7 @@ def estimate_hr_bpm(
 def hr_from_rgb(rgb: np.ndarray, cfg: AppConfig) -> tuple[float | None, float, float]:
     """DC-preserving RGB trace sampled at cfg.sample_rate_hz → (hr_bpm or None, conf, sqi).
 
-    HR is None when the SQI gate fails.
+    HR is None when the SQI gate fails (and optional LSTM-SQA if ckpt present).
     """
     fs = cfg.sample_rate_hz
     band = cfg.signal.hr_band_hz
@@ -52,4 +52,19 @@ def hr_from_rgb(rgb: np.ndarray, cfg: AppConfig) -> tuple[float | None, float, f
     bvp_f = bandpass(bvp, fs, band[0], band[1])
     sqi = sqi_from_bvp(bvp_f, fs, band)
     est, conf = estimate_hr_bpm(bvp_f, fs, band)
-    return (est if sqi >= cfg.sqi_gate else None), conf, sqi
+    if sqi < cfg.sqi_gate:
+        return None, conf, sqi
+    # Optional LSTM publish gate (models/checkpoints/lstm_sqa.pt)
+    try:
+        from pathlib import Path
+
+        from facehealth.vital_estimation.lstm_sqa import load_lstm_sqa, score_bvp
+
+        ckpt = Path("models/checkpoints/lstm_sqa.pt")
+        if ckpt.is_file():
+            lstm = load_lstm_sqa(ckpt, "cpu")
+            if lstm is not None and score_bvp(lstm, bvp_f) < 0.45:
+                return None, conf, sqi
+    except Exception:
+        pass
+    return est, conf, sqi

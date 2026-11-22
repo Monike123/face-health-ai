@@ -29,4 +29,4 @@ The server picks the method with the best full-trace FFT SQI, then reports Welch
 
 ## Model roadmap
 
-See README “Next plan — models and datasets”. Classical POS remains the demo default until a trained model wins the UBFC MAE gate.
+**v0.3.0 (2026-11-23):** PhysNetV2 passed LOSO vs POS on UBFC-1; LSTM-SQA quality gate; optional web ONNX. Classical POS remains the default scan. Full notes: [`docs/RELEASE_v0.3.0.md`](RELEASE_v0.3.0.md).

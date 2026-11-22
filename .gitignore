@@ -29,9 +29,13 @@ data/ground_truth/**
 !data/ground_truth/.gitkeep
 models/checkpoints/**
 models/onnx/**
+models/profiles/**
 models/*.task
 !models/checkpoints/.gitkeep
 !models/onnx/.gitkeep
+!models/profiles/.gitkeep
+artifacts/**
+!artifacts/.gitkeep
 
 
 # Web / Vercel

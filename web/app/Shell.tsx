@@ -12,6 +12,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           FaceHealth AI
         </Link>
         <nav className="fh-nav">
+          <Link href="/release" className="fh-nav-link">
+            v0.3.0
+          </Link>
           <Link href="/privacy" className="fh-nav-link">
             Privacy
           </Link>

@@ -27,8 +27,11 @@ dev = [
 ]
 ml = [
   "torch>=2.2",
+  "onnx>=1.16",
   "onnxruntime>=1.17",
   "mediapipe>=0.10",
+  "matplotlib>=3.8",
+  "h5py>=3.10",
 ]
 api = [
   "fastapi>=0.110",

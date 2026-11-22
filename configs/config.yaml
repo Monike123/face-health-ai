@@ -24,9 +24,16 @@ features:
   evm: false
   deepphys: false
   physformer: false
-  phase_net: false
+  phase_net: false  # Phase 7 — enable only after G1 + data + SSM plateau
+  ssm_backbone: false  # RhythmMamba / ME-rPPG style — after full UBFC+PURE
   ttt: false
   # ADR-004 pitch demo — revoke after UBFC + real calibration
   blood_pressure: true
   spo2: true
   advanced_pad: false
+
+# Fusion gates mirrored from physnet_config for app readers
+fusion:
+  sqi_gate: 0.30
+  lstm_gate: 0.45
+  pos_prior_weight: 0.35
