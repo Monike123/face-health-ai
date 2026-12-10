@@ -43,8 +43,9 @@ Regenerable only (reinstall/rebuild):
 - All source (`src/`, `web/`, `api/`, `backend/`, `configs/`, `scripts/`, `tests/`)
 - `pyproject.toml`, `requirements.txt`, `web/package-lock.json`, `Dockerfile`, `vercel.json`
 - `.env.example`, local `.env` / `web/.env.local` (stay on your machine; never push)
-- `data/`, `artifacts/`, `notebooks/`, docs
+- `artifacts/`, `notebooks/`, docs
 - **Trained models (NEVER deleted):** `models/checkpoints/*.pt`, `models/onnx/*.onnx`, `web/public/models/physnet_ubfc1.onnx`
+- **`data/` removed (user-approved 2026-12-11, ~18.7 GB UBFC/raw).** Retrain/benchmark needs dataset restored separately.
 
 ## 6. Bring-back steps (PowerShell)
 
