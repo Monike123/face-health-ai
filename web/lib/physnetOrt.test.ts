@@ -1,33 +1,34 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { CropRing, PHYSNET_FRAMES, PHYSNET_SIZE } from "./physnetOrt";
+import { CropRing, PHYSNET_FRAMES, PHYSNET_SIZE, fuseHr } from "./physnetOrt";
 
 describe("CropRing", () => {
-  it("builds AC/DC tensor shaped (1,3,T,H,W)", () => {
-    const ring = new CropRing(PHYSNET_FRAMES);
+  it("resamples timestamped crops onto a 30 fps AC/DC tensor", () => {
+    const ring = new CropRing();
     const rgba = new Uint8ClampedArray(PHYSNET_SIZE * PHYSNET_SIZE * 4);
-    for (let f = 0; f < 80; f++) {
-      for (let i = 0; i < rgba.length; i += 4) {
-        rgba[i] = 100 + (f % 20);
-        rgba[i + 1] = 80;
-        rgba[i + 2] = 60;
-        rgba[i + 3] = 255;
-      }
-      ring.push(rgba);
+    // 15 fps input with a 1 Hz ramp
+    for (let f = 0; f <= 70; f++) {
+      const t = (f * 1000) / 15;
+      rgba.fill(100 + 20 * Math.sin((2 * Math.PI * t) / 1000));
+      ring.push(rgba, t);
     }
     const input = ring.toInput();
     assert.ok(input);
-    assert.equal(input!.length, 1 * 3 * PHYSNET_FRAMES * PHYSNET_SIZE * PHYSNET_SIZE);
-    // AC/DC mean over time ≈ 0 for a channel pixel
+    const px = PHYSNET_SIZE * PHYSNET_SIZE;
+    assert.equal(input.length, 3 * PHYSNET_FRAMES * px);
     let s = 0;
-    const plane = PHYSNET_FRAMES * PHYSNET_SIZE * PHYSNET_SIZE;
-    for (let t = 0; t < PHYSNET_FRAMES; t++) s += input![t * PHYSNET_SIZE * PHYSNET_SIZE];
+    for (let t = 0; t < PHYSNET_FRAMES; t++) s += input[t * px];
     assert.ok(Math.abs(s / PHYSNET_FRAMES) < 1e-4);
-    void plane;
+    // One second later the 1 Hz signal repeats.
+    assert.ok(Math.abs(input[10 * px] - input[40 * px]) < 0.02);
   });
 
   it("returns null when buffer too short", () => {
-    const ring = new CropRing();
-    assert.equal(ring.toInput(), null);
+    assert.equal(new CropRing().toInput(), null);
+  });
+
+  it("fuses by SQI", () => {
+    assert.equal(fuseHr(70, 0.5, 74, 0.5), 72);
+    assert.equal(fuseHr(70, 0.8, 100, 0.4), 70);
   });
 });

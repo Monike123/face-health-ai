@@ -16,7 +16,8 @@ def pos_window(rgb: np.ndarray) -> np.ndarray:
     s2 = cn[:, 1] + cn[:, 2] - 2.0 * cn[:, 0]
     alpha = s1.std() / (s2.std() + 1e-8)
     h = s1 + alpha * s2
-    return h - h.mean()
+    out: np.ndarray = h - h.mean()
+    return out
 
 
 def pos_stream(rgb: np.ndarray, win: int = 48, hop: int = 1) -> np.ndarray:

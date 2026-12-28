@@ -31,7 +31,8 @@ class LstmSqa(nn.Module):
 def _norm1d(x: np.ndarray) -> np.ndarray:
     x = x.astype(np.float64)
     x = x - x.mean()
-    return (x / (x.std() + 1e-6)).astype(np.float32)
+    out: np.ndarray = (x / (x.std() + 1e-6)).astype(np.float32)
+    return out
 
 
 @torch.no_grad()

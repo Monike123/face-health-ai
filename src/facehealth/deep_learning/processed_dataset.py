@@ -27,7 +27,8 @@ def loso_split(paths: list[Path], val_idx: int) -> tuple[list[Path], list[Path]]
 def _acdc_norm(video_cthw: np.ndarray) -> np.ndarray:
     """video (C,T,H,W) in 0..1 → AC/DC temporal norm per channel."""
     mu = video_cthw.mean(axis=1, keepdims=True)
-    return ((video_cthw - mu) / (mu + 1e-6)).astype(np.float32)
+    out: np.ndarray = ((video_cthw - mu) / (mu + 1e-6)).astype(np.float32)
+    return out
 
 
 class ProcessedRppgDataset(Dataset):

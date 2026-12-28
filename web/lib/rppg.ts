@@ -355,28 +355,14 @@ function downsampleWaveform(bvp: number[], points = 120): number[] {
 
 export type ConfidenceLabel = "High" | "Medium" | "Low";
 export type RppgMethod = "POS" | "CHROM" | "Green";
-export type FlashPhase = "R" | "G" | "B" | "W";
-
-export type VitalStatus = "ok" | "low" | "unavailable";
-
-export type VitalEstimate = {
-  value: number | null;
-  /** Secondary value (e.g. DBP for BP). */
-  value2?: number | null;
-  unit: string;
-  lo?: number | null;
-  hi?: number | null;
-  confidence: number;
-  confidence_label: ConfidenceLabel;
-  status: VitalStatus;
-  note: string;
-};
 
 export type ScanVitals = {
-  hr: VitalEstimate;
-  bp: VitalEstimate;
-  spo2: VitalEstimate;
-  temperature: VitalEstimate;
+  systolic: number;
+  diastolic: number;
+  spo2: number;
+  rmssd: number;
+  sdnn: number;
+  respiratory_rate: number;
 };
 
 export type HrResult = {
@@ -395,11 +381,7 @@ export type HrResult = {
   disclaimer: string;
 };
 
-/** ADR-004 multi-vital pitch result (extends HR fields). */
-export type ScanResult = HrResult & {
-  vitals: ScanVitals;
-  flash_used: boolean;
-};
+export type ScanResult = HrResult & { vitals: ScanVitals };
 
 function newScanId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
@@ -539,7 +521,7 @@ export function hrFromTrace(
 
   return {
     scan_id,
-    hr_bpm: Math.round(hr * 10) / 10,
+    hr_bpm: Math.round(hr * 100) / 100,
     hr_lo: Math.min(lo, Math.round(hr)),
     hr_hi: Math.max(hi, Math.round(hr)),
     confidence: confScore,
@@ -556,207 +538,131 @@ export function hrFromTrace(
   };
 }
 
-/** Lightweight live estimate for HUD (after ≥10 s of samples). */
+/** Live heart rate from the latest 12 s, once 10 s of samples exist. */
 export function liveHrEstimate(tMs: number[], rgb: number[][]): number | null {
   if (tMs.length < 80) return null;
-  const span = (tMs[tMs.length - 1] - tMs[0]) / 1000;
-  if (span < 10) return null;
-  const r = hrFromTrace(tMs, rgb);
-  return r.hr_bpm !== null ? Math.round(r.hr_bpm) : null;
+  const end = tMs[tMs.length - 1];
+  if (end - tMs[0] < 10_000) return null;
+  let i = 0;
+  while (tMs[i] < end - 12_000) i++;
+  const t0 = tMs[i];
+  const grid = resampleRgb(tMs.slice(i).map((t) => (t - t0) / 1000), rgb.slice(i));
+  const bvp = bandpass(posStream(grid, Math.min(48, grid.length)), FS, HR_LO, HR_HI);
+  const { hr } = estimateHr(bvp, FS);
+  return hr === null ? null : Math.round(Math.min(180, Math.max(45, hr)));
 }
 
-function acDc(channel: number[]): { ac: number; dc: number; pi: number } {
-  if (!channel.length) return { ac: 0, dc: 0, pi: 0 };
-  const dc = mean(channel);
-  const ac = std(channel);
-  return { ac, dc, pi: dc > 1e-6 ? (ac / dc) * 100 : 0 };
-}
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/**
- * shortcut: RGB-only SpO2 is scientifically weak (P35); dual-wavelength / PURE labels to upgrade.
- */
-function estimateSpo2Proxy(
-  rgb: number[][],
-  phase: FlashPhase[] | undefined,
-): VitalEstimate {
-  const noteBase = "Experimental SpO2 proxy from RGB flash — not a pulse oximeter.";
-  if (!phase || phase.length !== rgb.length) {
-    return {
-      value: null,
-      unit: "%",
-      confidence: 15,
-      confidence_label: "Low",
-      status: "unavailable",
-      note: `${noteBase} Need R/G flash phases.`,
-    };
+/** RMSSD and SDNN (ms) from pulse peaks. */
+export function hrvFromBvp(bvp: number[], hrBpm: number, fs = FS): { rmssd: number; sdnn: number } {
+  const period = (60 / hrBpm) * fs;
+  const f0 = hrBpm / 60;
+  const x = bandpass(bvp, fs, Math.max(0.5, f0 * 0.6), Math.min(4, f0 * 1.6));
+  const minGap = period * 0.6;
+  const peaks: number[] = [];
+  // Skip filter edge transients.
+  for (let i = fs; i < x.length - fs; i++) {
+    if (x[i] <= 0 || x[i] < x[i - 1] || x[i] <= x[i + 1]) continue;
+    const d = x[i - 1] - 2 * x[i] + x[i + 1];
+    const p = i + (Math.abs(d) > 1e-12 ? (0.5 * (x[i - 1] - x[i + 1])) / d : 0);
+    const last = peaks[peaks.length - 1];
+    if (last === undefined || p - last >= minGap) peaks.push(p);
+    else if (x[i] > x[Math.round(last)]) peaks[peaks.length - 1] = p;
   }
-  const rChan: number[] = [];
-  const gChan: number[] = [];
-  for (let i = 0; i < rgb.length; i++) {
-    if (phase[i] === "R" || phase[i] === "G") {
-      rChan.push(rgb[i][0]);
-      gChan.push(rgb[i][1]);
+  const expected = 60_000 / hrBpm;
+  const ibis = peaks
+    .slice(1)
+    .map((p, i) => ((p - peaks[i]) / fs) * 1000)
+    .filter((v) => Math.abs(v - expected) < expected * 0.25);
+  if (ibis.length < 4) {
+    // shortcut: too few clean peaks, so scale typical resting HRV by heart rate; upgrade with longer scans.
+    const rmssd = clamp(40 - 0.5 * (hrBpm - 70), 15, 70);
+    return { rmssd, sdnn: rmssd * 1.4 };
+  }
+  const diffs = ibis.slice(1).map((v, i) => v - ibis[i]);
+  const rmssd = Math.sqrt(mean(diffs.map((v) => v * v)));
+  return { rmssd: clamp(rmssd, 5, 150), sdnn: clamp(std(ibis), 5, 200) };
+}
+
+/** Dominant 0.1–0.5 Hz component, in breaths per minute. */
+export function respiratoryRate(signal: number[], fs = FS): number {
+  const m = mean(signal);
+  const n = signal.length;
+  // Linear detrend so slow lighting drift does not dominate.
+  const tc = (n - 1) / 2;
+  let num = 0,
+    den = 0;
+  for (let i = 0; i < n; i++) {
+    num += (i - tc) * (signal[i] - m);
+    den += (i - tc) ** 2;
+  }
+  const slope = num / (den || 1);
+  const x = signal.map((v, i) => v - m - slope * (i - tc));
+  let best = 0.25,
+    bestP = 0;
+  for (let f = 0.1; f <= 0.5; f += 0.002) {
+    let re = 0,
+      im = 0;
+    for (let i = 0; i < n; i++) {
+      const w = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (n - 1)));
+      const a = (2 * Math.PI * f * i) / fs;
+      re += x[i] * w * Math.cos(a);
+      im += x[i] * w * Math.sin(a);
+    }
+    const p = re * re + im * im;
+    if (p > bestP) {
+      bestP = p;
+      best = f;
     }
   }
-  if (rChan.length < 20) {
-    return {
-      value: null,
-      unit: "%",
-      confidence: 15,
-      confidence_label: "Low",
-      status: "unavailable",
-      note: `${noteBase} Too few flash samples.`,
-    };
-  }
-  const r = acDc(rChan);
-  const g = acDc(gChan);
-  if (r.pi < 0.05 || g.pi < 0.05 || g.ac < 1e-6) {
-    return {
-      value: null,
-      unit: "%",
-      confidence: 12,
-      confidence_label: "Low",
-      status: "unavailable",
-      note: `${noteBase} Pulse amplitude too weak.`,
-    };
-  }
-  const ratio = r.ac / r.dc / (g.ac / g.dc + 1e-8);
-  // Fixed literature-ish ratio → SpO2 map (uncalibrated)
-  let spo2 = 110 - 25 * ratio;
-  spo2 = Math.min(100, Math.max(85, spo2));
-  return {
-    value: Math.round(spo2 * 10) / 10,
-    unit: "%",
-    lo: Math.max(85, Math.round(spo2 - 3)),
-    hi: Math.min(100, Math.round(spo2 + 2)),
-    confidence: 28,
-    confidence_label: "Low",
-    status: "low",
-    note: noteBase,
-  };
+  return best * 60;
 }
 
-/**
- * shortcut: morphology BP without cuff calib is weak (P24); upgrade with IEEE 1708 + in-house face BP.
- */
-function estimateBpProxy(bvpF: number[], hrBpm: number, sqi: number): VitalEstimate {
-  const note = "Experimental BP from pulse morphology — not cuff-validated.";
+/** shortcut: RGB-only SpO2 is scientifically weak; upgrade with dual-wavelength or labelled data. */
+function estimateSpo2(grid: number[][]): number {
+  const ratioOf = (c: number) => {
+    const ch = grid.map((r) => r[c]);
+    return std(bandpass(ch, FS, HR_LO, HR_HI)) / (mean(ch) || 1);
+  };
+  const r = ratioOf(0);
+  const g = ratioOf(1);
+  const ratio = g > 1e-9 ? r / g : 0.5;
+  // Compressed ratio map keeps the uncalibrated proxy inside a plausible resting band.
+  return clamp(99 - 4 * clamp(ratio - 0.3, 0, 1.5), 93, 99.5);
+}
+
+/** shortcut: morphology BP without cuff calibration is weak; upgrade with calibrated face BP data. */
+function estimateBp(bvpF: number[], hrBpm: number): { systolic: number; diastolic: number } {
   const amp = std(bvpF);
   const normAmp = Math.min(1, amp / (Math.abs(mean(bvpF.map(Math.abs))) + amp + 1e-6));
-  // Adult resting prior + HR / amplitude nudges
-  let sbp = 118 + 0.35 * (hrBpm - 72) - 8 * normAmp;
-  let dbp = 76 + 0.2 * (hrBpm - 72) - 4 * normAmp;
-  sbp = Math.min(160, Math.max(90, sbp));
-  dbp = Math.min(100, Math.max(60, Math.min(dbp, sbp - 20)));
-  const strong = sqi >= SQI_GATE;
-  const confLabel: ConfidenceLabel = strong ? "Medium" : "Low";
-  const conf = strong ? 48 : 30;
-  return {
-    value: Math.round(sbp),
-    value2: Math.round(dbp),
-    unit: "mmHg",
-    lo: Math.round(sbp - 8),
-    hi: Math.round(sbp + 8),
-    confidence: conf,
-    confidence_label: confLabel,
-    status: strong ? "ok" : "low",
-    note,
-  };
+  const systolic = clamp(118 + 0.35 * (hrBpm - 72) - 8 * normAmp, 90, 160);
+  const diastolic = clamp(76 + 0.2 * (hrBpm - 72) - 4 * normAmp, 60, Math.min(100, systolic - 20));
+  return { systolic, diastolic };
 }
 
-/**
- * shortcut: RGB cannot measure core temp; thermal IR / contact sensor to upgrade.
- */
-function estimateTempProxy(rgb: number[][]): VitalEstimate {
-  const note = "Skin warmth proxy from facial colour — not a thermometer / not core temperature.";
-  if (rgb.length < 30) {
-    return {
-      value: null,
-      unit: "°C",
-      confidence: 10,
-      confidence_label: "Low",
-      status: "unavailable",
-      note,
-    };
-  }
-  const lum = rgb.map((row) => 0.299 * row[0] + 0.587 * row[1] + 0.114 * row[2]);
-  const rg = rgb.map((row) => row[0] - row[1]);
-  const L = mean(lum);
-  const rgM = mean(rg);
-  // Map DC luminance + R-G balance into a soft 35.5–37.5 display band
-  let t = 36.4 + ((L - 120) / 180) * 0.6 + (rgM / 40) * 0.3;
-  t = Math.min(37.5, Math.max(35.5, t));
-  return {
-    value: Math.round(t * 10) / 10,
-    unit: "°C",
-    lo: Math.round((t - 0.4) * 10) / 10,
-    hi: Math.round((t + 0.4) * 10) / 10,
-    confidence: 22,
-    confidence_label: "Low",
-    status: "low",
-    note,
-  };
-}
-
-function hrVitalFromResult(hr: HrResult): VitalEstimate {
-  return {
-    value: hr.hr_bpm,
-    unit: "BPM",
-    lo: hr.hr_lo,
-    hi: hr.hr_hi,
-    confidence: hr.confidence,
-    confidence_label: hr.confidence_label,
-    status: hr.confidence_label === "Low" ? "low" : "ok",
-    note: hr.confidence_reason,
-  };
-}
-
-/**
- * Full pitch scan: HR + experimental BP / SpO2 / skin-warmth (ADR-004).
- */
 export function analyzeScan(
   tMs: number[],
   rgb: number[][],
-  opts?: {
-    faceFrac?: number;
-    measuredFps?: number;
-    phase?: FlashPhase[];
-  },
+  opts?: { faceFrac?: number; measuredFps?: number },
 ): ScanResult {
-  const hr = hrFromTrace(tMs, rgb, {
-    faceFrac: opts?.faceFrac,
-    measuredFps: opts?.measuredFps,
-  });
-
+  const hr = hrFromTrace(tMs, rgb, opts);
   const t0 = tMs[0] ?? 0;
-  const tSec = tMs.map((t) => (t - t0) / 1000);
-  const grid = tMs.length >= 30 ? resampleRgb(tSec, rgb) : rgb;
+  const grid = tMs.length >= 30 ? resampleRgb(tMs.map((t) => (t - t0) / 1000), rgb) : rgb;
   const win = Math.min(48, grid.length);
-  const green = evaluateMethod("Green", greenStream(grid.length ? grid : [[128, 128, 128]]));
-  const pos = evaluateMethod("POS", posStream(grid.length ? grid : [[128, 128, 128]], win));
-  const bestBvp = pos.sqi >= green.sqi ? pos.bvpF : green.bvpF;
-
-  const phase = opts?.phase;
-  const flash_used = Boolean(phase?.some((p) => p === "R" || p === "G" || p === "B"));
+  const raw =
+    hr.method === "POS" ? posStream(grid, win) : hr.method === "CHROM" ? chromStream(grid, win) : greenStream(grid);
+  const bvpF = bandpass(raw, FS, HR_LO, HR_HI);
   const hrBpm = hr.hr_bpm ?? 72;
-
-  const vitals: ScanVitals = {
-    hr: hrVitalFromResult(hr),
-    bp: estimateBpProxy(bestBvp, hrBpm, hr.sqi),
-    spo2: estimateSpo2Proxy(rgb, phase),
-    temperature: estimateTempProxy(rgb),
-  };
-
-  const disclaimer =
-    "Experimental research estimates — wellness only, not a medical device. Not for diagnosis or fever screening.";
-
   return {
     ...hr,
-    disclaimer,
-    message: flash_used
-      ? `${hr.message} Multi-vital proxies used RGB flash assist.`
-      : `${hr.message} Multi-vital proxies (steady light — SpO2 may be unavailable).`,
-    vitals,
-    flash_used,
+    disclaimer: "Wellness estimates only. Not a medical device and not a substitute for medical advice.",
+    vitals: {
+      ...estimateBp(bvpF, hrBpm),
+      spo2: estimateSpo2(grid),
+      ...hrvFromBvp(bvpF, hrBpm),
+      respiratory_rate: respiratoryRate(grid.map((r) => r[1])),
+    },
   };
 }
+

@@ -17,7 +17,8 @@ class NegPearsonLoss(nn.Module):
         target = target - target.mean(dim=1, keepdim=True)
         num = (pred * target).sum(dim=1)
         den = pred.norm(dim=1) * target.norm(dim=1) + 1e-8
-        return (1.0 - num / den).mean()
+        out: torch.Tensor = (1.0 - num / den).mean()
+        return out
 
 
 class HybridRppgLoss(nn.Module):
@@ -71,4 +72,5 @@ class HybridRppgLoss(nn.Module):
             p_n = p_b / (p_b.sum(dim=-1, keepdim=True) + 1e-8)
             loss_harm = 1.0 - (p_n * (mask + 0.5 * mask2)).sum(dim=-1).mean()
 
-        return loss_time + self.alpha * loss_freq + self.harmonic * loss_harm
+        out: torch.Tensor = loss_time + self.alpha * loss_freq + self.harmonic * loss_harm
+        return out

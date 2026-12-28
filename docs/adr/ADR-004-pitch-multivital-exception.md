@@ -1,6 +1,6 @@
 # ADR-004: Pitch Multi-vital Exception (Temporary)
 
-- **Status:** Accepted (temporary)  
+- **Status:** Superseded by ADR-005  
 - **Date:** 2026-11-17  
 - **Deciders:** Project lead  
 

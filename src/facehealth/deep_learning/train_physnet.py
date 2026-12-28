@@ -42,7 +42,8 @@ def _seed_everything(seed: int = 42) -> None:
 
 def _load_cfg(path: Path) -> dict[str, Any]:
     with path.open(encoding="utf-8") as f:
-        return yaml.safe_load(f)
+        cfg: dict[str, Any] = yaml.safe_load(f)
+        return cfg
 
 
 def _device(name: str) -> torch.device:
@@ -90,7 +91,7 @@ def hr_from_bvp(bvp: np.ndarray, fs: float = 30.0, n_fft: int = 8192) -> float |
         peak = float(band_freqs[k]) + delta * df
     else:
         peak = float(band_freqs[k])
-    return 60.0 * peak
+    return float(60.0 * peak)
 
 
 @torch.no_grad()
@@ -129,7 +130,7 @@ def evaluate(
 
 
 def _write_profile(cfg: dict[str, Any], ckpt: Path, metrics: dict[str, float]) -> Path:
-    out = ROOT / cfg["profile_out"]
+    out: Path = ROOT / cfg["profile_out"]
     out.parent.mkdir(parents=True, exist_ok=True)
     profile = {
         "arch": "PhysNetV2",

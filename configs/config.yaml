@@ -27,9 +27,8 @@ features:
   phase_net: false  # Phase 7 — enable only after G1 + data + SSM plateau
   ssm_backbone: false  # RhythmMamba / ME-rPPG style — after full UBFC+PURE
   ttt: false
-  # ADR-004 pitch demo — revoke after UBFC + real calibration
-  blood_pressure: true
-  spo2: true
+  blood_pressure: false
+  spo2: false
   advanced_pad: false
 
 # Fusion gates mirrored from physnet_config for app readers

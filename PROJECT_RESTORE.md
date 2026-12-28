@@ -4,7 +4,7 @@
 
 - **Name:** Face_health / FaceHealth AI
 - **Path (Desktop):** `C:\Users\Manas\Desktop\Face_health`
-- **Purpose:** Contactless wellness heart-rate estimate from a short webcam/phone scan (rPPG). Not a medical device.
+- **Purpose:** Contactless wellness report from a 30-second webcam/phone scan (rPPG). Not a medical device.
 - **Live demo:** https://face-health-ai.vercel.app
 - **Repo:** https://github.com/Monike123/face-health-ai
 
@@ -19,11 +19,11 @@
 
 ## 3. Current state snapshot
 
-- **Date:** 2026-12-10
+- **Date:** 2026-12-29 (v1.0.0, environments restored)
 - **Branch:** `main`
 - **Remote:** `origin` → `https://github.com/Monike123/face-health-ai.git` (PUBLIC)
 - **Local secrets present (do not commit):** root `.env`, `web/.env.local`
-- **Data on disk:** UBFC under `data/` (keep); research artifacts under `artifacts/`, `models/`
+- **Data on disk:** research artifacts under `artifacts/`, `models/`; `data/` holds only placeholders
 
 ## 4. What was removed
 
@@ -76,17 +76,15 @@ npm run db:migrate
 
 ```powershell
 cd "C:\Users\Manas\Desktop\Face_health"
-py -3.12 -m venv .venv
+& "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install -e ".[dev,api]"
-# For ML training / MediaPipe / torch extras:
-# pip install -e ".[dev,api,ml]"
+pip install -e ".[dev,api,ml]"
 pytest -q
 python -m facehealth --live
 ```
 
-> Use **`pip install -e ".[dev,api]"`** from `pyproject.toml` for local Python. Root `requirements.txt` is mainly for the **Vercel FastAPI** function (`api/`), not a full local substitute.
+> Use **`pip install -e ".[dev,api,ml]"`** from `pyproject.toml` for local Python. Root `requirements.txt` is mainly for the **Vercel FastAPI** function (`api/`), not a full local substitute.
 
 ## 7. Required secrets / env (names only)
 
@@ -125,6 +123,6 @@ Copy names from `.env.example`; restore real values from your existing local env
 
 1. `web/package.json` and `web/package-lock.json` still exist
 2. `npm ci` + `npm run dev` serves http://127.0.0.1:3000
-3. `.venv` + `pip install -e ".[dev,api]"` succeeds on Python 3.12+
+3. `.venv` + `pip install -e ".[dev,api,ml]"` succeeds on Python 3.12+
 4. `pytest -q` passes
 5. Scan UI loads (camera permission may be required)

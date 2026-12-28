@@ -3,7 +3,8 @@ Classical POS/CHROM benchmark.
 
   python -m facehealth.evaluation.benchmark_pos
   python -m facehealth.evaluation.benchmark_pos --ubfc data/raw/UBFC-rPPG --limit 1
-  python -m facehealth.evaluation.benchmark_pos --ubfc data/raw/UBFC-rPPG --out artifacts/ubfc_d1_pos.json
+  python -m facehealth.evaluation.benchmark_pos --ubfc data/raw/UBFC-rPPG \
+      --out artifacts/ubfc_d1_pos.json
 """
 
 from __future__ import annotations

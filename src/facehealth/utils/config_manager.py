@@ -39,8 +39,8 @@ class FeaturesConfig(BaseModel):
     phase_net: bool = False
     ssm_backbone: bool = False
     ttt: bool = False
-    blood_pressure: bool = True  # ADR-004 pitch demo
-    spo2: bool = True
+    blood_pressure: bool = False
+    spo2: bool = False
     advanced_pad: bool = False
 
 

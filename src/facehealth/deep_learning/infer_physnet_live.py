@@ -75,7 +75,8 @@ def infer_bvp_tta(
     y0 = model(x).squeeze(0).float().cpu().numpy()
     x_flip = torch.flip(x, dims=[-1])
     y1 = model(x_flip).squeeze(0).float().cpu().numpy()
-    return 0.5 * (y0 + y1)
+    out: np.ndarray = 0.5 * (y0 + y1)
+    return out
 
 
 def _draw_hud_panel(frame: np.ndarray, rows: list[tuple[str, str]]) -> None:

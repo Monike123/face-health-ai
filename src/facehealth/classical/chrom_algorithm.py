@@ -16,7 +16,8 @@ def chrom_window(rgb: np.ndarray) -> np.ndarray:
     y = 1.5 * cn[:, 0] + cn[:, 1] - 1.5 * cn[:, 2]
     alpha = x.std() / (y.std() + 1e-8)
     s = x - alpha * y
-    return s - s.mean()
+    out: np.ndarray = s - s.mean()
+    return out
 
 
 def chrom_stream(rgb: np.ndarray, win: int = 48, hop: int = 1) -> np.ndarray:

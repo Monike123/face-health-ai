@@ -30,7 +30,8 @@ class GatedTCNBlock(nn.Module):
         if y.shape[-1] != x.shape[-1]:
             y = y[..., : x.shape[-1]]
         a, b = y.chunk(2, dim=1)
-        return self.norm(x + torch.tanh(a) * torch.sigmoid(b))
+        out: torch.Tensor = self.norm(x + torch.tanh(a) * torch.sigmoid(b))
+        return out
 
 
 class EdgeSSMBlock(nn.Module):
@@ -56,7 +57,8 @@ class EdgeSSMBlock(nn.Module):
         # depthwise over time
         v_t = self.dw(v.transpose(1, 2)).transpose(1, 2)
         y = self.out_proj(u * F.silu(v_t))
-        return x + y.transpose(1, 2)
+        out: torch.Tensor = x + y.transpose(1, 2)
+        return out
 
 
 class PhysNet(nn.Module):
@@ -97,6 +99,7 @@ class PhysNet(nn.Module):
             nn.AdaptiveAvgPool3d((frames, 1, 1)),
         )
         mode = self.temporal_mode
+        self.tcn: nn.Module
         if mode == "ssm":
             self.tcn = nn.Sequential(
                 EdgeSSMBlock(c4),
@@ -131,7 +134,8 @@ class PhysNet(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         z = self.encoder(self._stem(x)).squeeze(-1).squeeze(-1)  # B,C,T
         z = self.tcn(z)
-        return self.head(z).squeeze(1)
+        out: torch.Tensor = self.head(z).squeeze(1)
+        return out
 
 
 def _resolve_temporal_mode(cfg: dict) -> TemporalMode:

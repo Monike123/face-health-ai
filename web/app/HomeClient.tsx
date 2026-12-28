@@ -1,95 +1,44 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { USE_CLERK } from "@/lib/dev";
+import type { Section } from "@/lib/report";
 import HomeActions from "./HomeActions";
+import { MetricSection } from "./scan/Report";
+
+const SAMPLE: Section = {
+  title: "Heart",
+  metrics: [
+    { label: "Heart rate", value: 68.4, display: "68.40", unit: "bpm", grade: "good" },
+    { label: "RMSSD", value: 52.1, display: "52.10", unit: "ms", grade: "excellent" },
+    { label: "Inter-beat interval", value: 877.19, display: "877.19", unit: "ms" },
+  ],
+};
 
 export default function HomeClient() {
   return (
-    <section className="fh-home fh-fade">
+    <section className="fh-home">
       <div>
-        <p className="fh-kicker">Contactless pulse check</p>
-        <h1 className="fh-title">
-          FaceHealth
-          <br />
-          estimates heart rate
-          <br />
-          from your webcam
-        </h1>
+        <h1 className="fh-title">A 30-second wellness scan with your camera</h1>
         <p className="fh-lead">
-          Sit at your laptop or hold your phone steady for about 30 seconds. Tiny colour changes
-          in your skin become a pulse estimate with a confidence score. Video stays on your
-          device.
+          Face your phone or laptop camera and hold still. FaceHealth reads tiny colour changes in
+          your skin and turns them into a wellness report.
         </p>
-
         <div className="fh-actions">
           {USE_CLERK ? (
             <HomeActions />
           ) : (
-            <Link href="/scan" className="fh-btn fh-btn-primary">
-              Start a scan
+            <Link href="/scan" className="fh-btn fh-btn-primary fh-btn-lg">
+              Start your scan
             </Link>
           )}
         </div>
-
-        <h2 className="fh-kicker" style={{ marginTop: "1.75rem" }}>
-          How it works
-        </h2>
-        <ol className="fh-steps">
-          <li>
-            <span>1</span>
-            <div>
-              <strong>Frame your face</strong>
-              <span>Even light, face in the oval, glasses off if you can.</span>
-            </div>
-          </li>
-          <li>
-            <span>2</span>
-            <div>
-              <strong>Hold still ~30s</strong>
-              <span>We sample forehead and cheek colour — not a video upload.</span>
-            </div>
-          </li>
-          <li>
-            <span>3</span>
-            <div>
-              <strong>See BPM + confidence</strong>
-              <span>Heart-rate estimate, likely range, and a short waveform.</span>
-            </div>
-          </li>
-        </ol>
-
-        <ul className="fh-meta">
-          <li>
-            <strong>Private</strong>
-            <span>Frames never leave the browser. Optional feedback only.</span>
-          </li>
-          <li>
-            <strong>Wellness only</strong>
-            <span>Not a medical device. Do not use for diagnosis.</span>
-          </li>
-          <li>
-            <strong>Open access</strong>
-            <span>No account required.</span>
-          </li>
-        </ul>
+        <p className="fh-note">Video stays on your device. No account needed.</p>
       </div>
 
-      <aside className="fh-preview">
-        <Image
-          src="/face-guide.jpg"
-          alt="Reference: face the camera with forehead and cheeks clearly lit"
-          fill
-          className="fh-preview-photo"
-          sizes="(max-width: 900px) 100vw, 28rem"
-          priority
-        />
-        <div className="fh-preview-oval" aria-hidden />
-        <div className="fh-preview-caption">
-          <span>Hold your face like this</span>
-          <span>Wellness use only</span>
-        </div>
+      <aside className="fh-preview" aria-label="Sample report">
+        <p className="fh-preview-label">Sample report values</p>
+        <MetricSection section={SAMPLE} />
       </aside>
     </section>
   );

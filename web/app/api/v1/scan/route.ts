@@ -37,10 +37,6 @@ export async function POST(req: Request) {
       ? body.measured_fps
       : undefined;
   return NextResponse.json(
-    analyzeScan(checked.t_ms, checked.rgb, {
-      faceFrac,
-      measuredFps,
-      phase: checked.phase,
-    }),
+    analyzeScan(checked.t_ms, checked.rgb, { faceFrac, measuredFps }),
   );
 }
