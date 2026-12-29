@@ -2,6 +2,7 @@
 
 import {
   gradeBmi,
+  gradeCapture,
   gradeDiastolic,
   gradeHr,
   gradeRespiratory,
@@ -145,12 +146,12 @@ export const METRIC_INFO: Record<string, Info> = {
     "Keep your space airy and well ventilated.",
     "Open a window and take a few deep breaths.",
   ),
-  "Signal quality": {
-    about: "How clearly the camera picked up your pulse signal.",
+  "Capture quality": {
+    about: "How clearly the camera picked up your pulse signal, and how steady the capture was.",
     helps: "Knowing whether to trust this scan or take another.",
-    tip: ["The capture was clean.", "Face a brighter light, hold still and scan again."],
+    tip: ["The capture was usable.", "Face a brighter light, hold still and scan again."],
     range: [0, 100],
-    grade: (v) => (v >= 60 ? "excellent" : "poor"),
+    grade: gradeCapture,
   },
   "Scan warning": {
     about: "Whether your face left the frame or moved during the scan.",

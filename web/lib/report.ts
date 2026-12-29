@@ -44,6 +44,8 @@ export const gradeDiastolic = (v: number): Grade =>
 export const gradeSpo2 = (v: number): Grade => (v >= 97 ? "excellent" : v >= 95 ? "good" : "poor");
 export const gradeBmi = (v: number): Grade =>
   v >= 18.5 && v < 25 ? "excellent" : v >= 17 && v < 30 ? "good" : "poor";
+export const gradeCapture = (v: number): Grade => (v >= 70 ? "excellent" : v >= 45 ? "good" : "poor");
+export const CAPTURE_LABEL: Partial<Record<Grade, string>> = { excellent: "Good", good: "Fair", poor: "Weak" };
 export const gradeWellness = (v: number): Grade => (v > 80 ? "excellent" : v >= 40 ? "good" : "poor");
 
 export function gradeRespiratory(v: number, age: number): Grade {
@@ -109,7 +111,10 @@ export function buildReport(
   const respiratory = scoreOf(gRr, gSpo2);
   const general = 0.35 * cardio + 0.2 * mental + 0.25 * physical + 0.2 * respiratory;
 
-  const quality = Math.round(clamp((0.7 * scan.sqi + 0.3 * capture.faceFrac) * 100, 0, 100));
+  const clarity = scan.capture ?? scan.sqi;
+  const steady = clamp(1 - capture.motionFrac * 2, 0, 1);
+  const quality = Math.round(clamp((0.6 * clarity + 0.25 * capture.faceFrac + 0.15 * steady) * 100, 0, 100));
+  const gQ = gradeCapture(quality);
   const warning = capture.faceFrac < 0.9 || capture.motionFrac > 0.25;
 
   return {
@@ -151,8 +156,8 @@ export function buildReport(
         title: "Scan quality",
         metrics: [
           {
-            ...metric("Signal quality", quality, 0, undefined, quality >= 60 ? "excellent" : "poor"),
-            gradeLabel: quality >= 60 ? "Normal" : "Poor signal quality",
+            ...metric("Capture quality", quality, 0, undefined, gQ),
+            gradeLabel: CAPTURE_LABEL[gQ],
           },
           {
             ...metric("Scan warning", warning ? 1 : 0, 0, undefined, warning ? "poor" : "excellent"),

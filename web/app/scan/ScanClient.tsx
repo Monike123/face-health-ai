@@ -6,7 +6,9 @@ import Icon from "../Icon";
 import Report from "./Report";
 import { analyzeScan, flashStage, levelFlashTrace, liveHrEstimate, type ScanResult } from "@/lib/rppg";
 import { assessQuality, canStartScan, resetQualityState, type QualityFlags } from "@/lib/quality";
-import { roiPolygons, sampleRoiRgb } from "@/lib/roi";
+import { namedRoiPolygons, roiPolygons, sampleRoiRgb } from "@/lib/roi";
+import { newRegionTrace, REGION_IDS, REGION_LABEL, regionScores, type RegionScores } from "@/lib/regions";
+import FaceMap from "../three/FaceMap";
 import { buildReport, type Profile, type Report as ReportData } from "@/lib/report";
 import {
   CropRing,
@@ -135,6 +137,18 @@ function drawGuide(
       ctx.fillRect(cx - rx, y - lw / 2, rx * 2, lw);
     }
     ctx.restore();
+    if (lm) {
+      ctx.lineWidth = lw * 0.6;
+      ctx.strokeStyle = "rgba(255,255,255,0.9)";
+      ctx.fillStyle = "rgba(156,228,82,0.18)";
+      for (const poly of Object.values(namedRoiPolygons(lm, w, h))) {
+        ctx.beginPath();
+        poly.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
     if (scan.sweep !== null) {
       const p = (scan.sweep * 2) % 1;
       ctx.globalAlpha = 0.7 * (1 - p);
@@ -206,7 +220,9 @@ export default function ScanClient() {
   const [progress, setProgress] = useState(0);
   const [stage, setStage] = useState(0);
   const [liveBpm, setLiveBpm] = useState<number | null>(null);
-  const [result, setResult] = useState<{ scan: ScanResult; report: ReportData; date: Date } | null>(null);
+  const [regions, setRegions] = useState<RegionScores>({ forehead: 0, left_malar: 0, right_malar: 0 });
+  const [trace, setTrace] = useState<number[]>([]);
+  const [result, setResult] = useState<{ scan: ScanResult; report: ReportData; date: Date; regions: RegionScores } | null>(null);
   const [error, setError] = useState("");
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -216,6 +232,7 @@ export default function ScanClient() {
   const loopRef = useRef(0);
   const scanningRef = useRef(false);
   const samplesRef = useRef<Samples>(newSamples());
+  const regionRef = useRef(newRegionTrace());
   const profileRef = useRef<Profile | null>(null);
   const wakeRef = useRef<WakeLockSentinel | null>(null);
   const cropsRef = useRef(new CropRing());
@@ -245,6 +262,7 @@ export default function ScanClient() {
 
   function fail(msg: string) {
     stopCamera();
+    regionRef.current = newRegionTrace();
     setError(msg);
     setPhase("error");
   }
@@ -349,6 +367,7 @@ export default function ScanClient() {
     let pending = false;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let shownStage = -1;
+    let lastRegion = 0;
 
     const schedule = () => {
       const v = videoRef.current;
@@ -461,6 +480,21 @@ export default function ScanClient() {
       } else {
         s.missed++;
       }
+      if (now - lastRegion >= 500) {
+        lastRegion = now;
+        const polys = rgb && face ? namedRoiPolygons(face, frame.width, frame.height) : null;
+        const per = polys ? sampleRoiRgb(frameCtx, maskCtx, Object.values(polys), polys)?.regions : undefined;
+        const rt = regionRef.current;
+        rt.forehead.push(per?.forehead ?? null);
+        // The preview is mirrored, so swap cheeks to match what the user sees.
+        rt.left_malar.push(per?.right_malar ?? null);
+        rt.right_malar.push(per?.left_malar ?? null);
+        setRegions(regionScores({ forehead: rt.forehead.slice(-8), left_malar: rt.left_malar.slice(-8), right_malar: rt.right_malar.slice(-8) }));
+        const g = s.rgb.slice(-90).map((c) => c[1]);
+        const avg = g.reduce((a, b) => a + b, 0) / (g.length || 1);
+        const peak = Math.max(0.5, ...g.map((v) => Math.abs(v - avg)));
+        setTrace(g.map((v) => (v - avg) / peak));
+      }
 
       if (elapsed >= target && target === SCAN_S && s.t.length < GOOD_SAMPLES) {
         target = MAX_S;
@@ -492,6 +526,9 @@ export default function ScanClient() {
 
   function beginScan() {
     samplesRef.current = newSamples();
+    regionRef.current = newRegionTrace();
+    setRegions({ forehead: 0, left_malar: 0, right_malar: 0 });
+    setTrace([]);
     cropsRef.current.clear();
     resetCropBox();
     setSecondsLeft(SCAN_S);
@@ -500,6 +537,7 @@ export default function ScanClient() {
     setLiveBpm(null);
     scanningRef.current = true;
     setPhase("scanning");
+    window.scrollTo({ top: 0 });
     void navigator.wakeLock?.request("screen").then(
       (w) => {
         if (scanningRef.current) wakeRef.current = w;
@@ -511,6 +549,7 @@ export default function ScanClient() {
 
   function stopScan() {
     scanningRef.current = false;
+    regionRef.current = newRegionTrace();
     cropsRef.current.clear();
     void wakeRef.current?.release().catch(() => {});
     wakeRef.current = null;
@@ -544,12 +583,15 @@ export default function ScanClient() {
         faceFrac,
         motionFrac: s.moving / Math.max(1, s.checks),
       });
-      setResult({ scan: fused, report, date: new Date() });
+      setResult({ scan: fused, report, date: new Date(), regions: regionScores(regionRef.current) });
       setPhase("result");
       window.scrollTo({ top: 0 });
     } catch (e) {
       console.error(e);
       fail("We could not analyze this scan. Try again in brighter light.");
+    } finally {
+      regionRef.current = newRegionTrace();
+      setTrace([]);
     }
   }
 
@@ -685,7 +727,23 @@ export default function ScanClient() {
                 <small>Live heart rate (bpm)</small>
               </div>
             </div>
-            <p className="muted" style={{ marginBottom: "1.25rem", textAlign: "center" }}>
+            <div className="fh-regions-live">
+              <FaceMap scores={regions} />
+              <ul className="num">
+                {REGION_IDS.map((id) => (
+                  <li key={id}>
+                    <span>{REGION_LABEL[id]}</span>
+                    <i><b style={{ transform: `scaleX(${regions[id] / 100})` }} /></i>
+                  </li>
+                ))}
+              </ul>
+              <svg className="fh-live-trace" viewBox="0 0 180 40" preserveAspectRatio="none" role="img" aria-label="Live skin signal">
+                {trace.length > 1 && (
+                  <polyline points={trace.map((v, i) => `${(i / (trace.length - 1)) * 180},${20 - v * 17}`).join(" ")} fill="none" stroke="var(--primary-strong)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+                )}
+              </svg>
+            </div>
+            <p className="muted" style={{ marginBottom: "0.6rem", textAlign: "center" }}>
               Stay centered and keep still
             </p>
             <button className="fh-btn fh-btn-ghost fh-btn-block" onClick={stopScan}>
@@ -738,7 +796,7 @@ export default function ScanClient() {
       )}
 
       {phase === "result" && result && profile && (
-        <Report report={result.report} profile={profile} date={result.date} waveform={result.scan.waveform} onRescan={startCamera}>
+        <Report report={result.report} profile={profile} date={result.date} waveform={result.scan.waveform} regions={result.regions} onRescan={startCamera}>
           <Feedback scan={result.scan} samples={samplesRef} />
         </Report>
       )}

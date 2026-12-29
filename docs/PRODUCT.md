@@ -6,12 +6,21 @@ FaceHealth AI is a **wellness** tool that estimates wellness metrics from facial
 
 ## User journey
 
-1. Home: everyday uses, business use cases, how it works and research results → start your scan.
+1. Home: 3D face hero, animated walkthrough, skin-region explorer, everyday uses and a business use-case switcher → start your scan.
 2. Profile: age, gender, height and weight, kept on the device.
 3. Camera check: lighting, centered, distance and movement.
-4. 30-second scan with live heart rate.
-5. Graded report: Heart, Blood, Wellness, Breathing and Scan quality, with explanations, scales and daily tips from `web/lib/metricInfo.ts`.
+4. 30-second scan with live heart rate and live strength for the forehead and both cheeks. Region data stays in memory.
+5. Graded report: Heart, Blood, Wellness, Breathing and Scan quality in tabs, with explanations, scales and daily tips from `web/lib/metricInfo.ts`, and a view of where the data came from.
 6. Scan again, save as PDF, or optional feedback → Neon.
+
+## Pages
+
+- `/how-it-works`: walkthrough, signal pipeline and report contents.
+- `/research`: PhysNetV2, lab charts, datasets and citations.
+- `/business`: use cases and partnership options.
+- `/contact`: Ridlan AI Foundation details from `web/lib/org.ts` and a form that opens a prefilled email.
+
+The 3D face in `web/app/three/` uses MediaPipe's canonical mesh, loads lazily and falls back to an SVG face without WebGL.
 
 ## Architecture (production)
 

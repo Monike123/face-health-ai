@@ -26,6 +26,9 @@ Update this file whenever dependencies change. **AGPL is banned in the product p
 | @mediapipe/tasks-vision | pinned | Apache-2.0 | Yes (web v0.1) | Browser FaceLandmarker; model + WASM from Google CDN |
 | @neondatabase/serverless | ^1 | Apache-2.0 | Yes (web v0.2) | Feedback Postgres |
 | resend | ^4 | MIT | Yes (web v0.2) | Per-feedback email notify |
+| three | ^0.188 | MIT | Yes (web) | 3D face visualisation |
+| motion | ^15 | MIT | Yes (web) | UI animation |
+| MediaPipe canonical face model | static | Apache-2.0 | Yes (web) | `web/public/models/face-mesh.json` |
 | **Ultralytics YOLOv8** | — | **AGPL-3.0** | **No** | Removed from plan |
 | **InsightFace weights** | — | Often NC | **No** | Non-commercial models |
 | **rPPG-Toolbox** | — | Responsible AI Source Code License | Bench only | Do not ship code in commercial binary |

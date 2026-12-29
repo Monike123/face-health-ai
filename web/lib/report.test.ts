@@ -47,6 +47,28 @@ describe("buildReport", () => {
   });
 });
 
+describe("capture quality", () => {
+  const profile = { age: 30, gender: "male", heightCm: 175, weightKg: 70 } as const;
+  const score = (amp: number, noise: number, drift: number) => {
+    let s = 7, ph = 0;
+    const r = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 0xffffffff) * 2 - 1;
+    const sig = t_ms.map((t) => {
+      ph += (2 * Math.PI * (72 + drift * Math.sin(t / 5000))) / 60 / fs;
+      const p = amp * Math.sin(ph);
+      return [120 + 0.3 * p + noise * r(), 140 + p + noise * r(), 100 + 0.4 * p + noise * r()];
+    });
+    const scan = analyzeScan(t_ms, sig);
+    const rep = buildReport(scan, profile, { heartRate: scan.hr_bpm!, faceFrac: 1, motionFrac: 0 });
+    return rep.sections.flatMap((x) => x.metrics).find((m) => m.label === "Capture quality")!;
+  };
+
+  it("rates clean and drifting pulses Good and pure noise Weak", () => {
+    assert.equal(score(3, 0, 0).gradeLabel, "Good");
+    assert.equal(score(3, 4, 6).gradeLabel, "Good");
+    assert.equal(score(0, 10, 0).gradeLabel, "Weak");
+  });
+});
+
 describe("signal metrics", () => {
   it("measures HRV on a modulated pulse", () => {
     let phase = 0;

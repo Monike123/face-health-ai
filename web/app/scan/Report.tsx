@@ -1,7 +1,11 @@
 "use client";
 
-import { useId, useState } from "react";
+import { animate, motion, useReducedMotion } from "motion/react";
+import { useEffect, useId, useState } from "react";
 import Icon from "../Icon";
+import { Tabs } from "../Site";
+import Face3D from "../three/Face3D";
+import { REGION_IDS, REGION_LABEL, type RegionId, type RegionScores } from "@/lib/regions";
 import { dailyActions, METRIC_INFO, metricTip, scaleBands } from "@/lib/metricInfo";
 import { GRADE_LABEL, type Metric, type Profile, type Report as ReportData, type Section } from "@/lib/report";
 
@@ -44,7 +48,13 @@ function MetricCard({ m, profile, index }: { m: Metric; profile: Profile; index:
   const id = useId();
   const info = METRIC_INFO[m.label];
   return (
-    <div className="fh-metric" data-grade={m.grade} style={{ animationDelay: `${index * 30}ms` }}>
+    <motion.div
+      className="fh-metric"
+      data-grade={m.grade}
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ type: "spring", stiffness: 260, damping: 24, delay: index * 0.03 }}
+    >
       <div className="fh-metric-top">
         <h3 className="fh-metric-label">{m.label}</h3>
         {m.grade && (
@@ -74,8 +84,60 @@ function MetricCard({ m, profile, index }: { m: Metric; profile: Profile; index:
           </dl>
         </div>
       </div>
-    </div>
+    </motion.div>
   );
+}
+
+function CaptureView({ regions }: { regions: RegionScores }) {
+  const [active, setActive] = useState<RegionId | null>(null);
+  return (
+    <section className="fh-section fh-capture-view">
+      <h2 className="fh-section-bar">Where your data came from</h2>
+      <div className="fh-explore fh-capture-body">
+        <div className="fh-explore-face">
+          <Face3D scores={regions} active={active} onSelect={setActive} />
+        </div>
+        <div>
+          <p className="fh-body">
+            This is a generic face model, not your photo. Shading shows how steadily each skin area
+            was captured. All three areas were combined into your pulse signal.
+          </p>
+          <ul className="fh-region-list num">
+            {REGION_IDS.map((r) => (
+              <li key={r}>
+                <button aria-pressed={active === r} onClick={() => setActive(active === r ? null : r)}>
+                  <span>{REGION_LABEL[r]}</span>
+                  <i><b style={{ transform: `scaleX(${regions[r] / 100})` }} /></i>
+                  <strong>{regions[r]}</strong>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="fh-hint">
+            {active
+              ? `${REGION_LABEL[active]}: ${regions[active] >= 70 ? "steady and well lit." : regions[active] >= 45 ? "usable, with some movement or uneven light." : "hard to read. Try brighter, even light."}`
+              : "Select an area for details. Scores reflect visibility, lighting and steadiness."}
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function CountUp({ value, display }: { value: number; display: string }) {
+  const still = useReducedMotion();
+  const [shown, setShown] = useState<string | null>(null);
+  useEffect(() => {
+    if (still) return;
+    const c = animate(0, value, {
+      duration: 0.9,
+      ease: "easeOut",
+      onUpdate: (v) => setShown(String(Math.round(v))),
+      onComplete: () => setShown(null),
+    });
+    return () => c.stop();
+  }, [value, still]);
+  return <>{shown ?? display}</>;
 }
 
 function Waveform({ data }: { data: number[] }) {
@@ -91,9 +153,9 @@ function Waveform({ data }: { data: number[] }) {
   );
 }
 
-function MetricSection({ section, profile, waveform }: { section: Section; profile: Profile; waveform?: number[] }) {
+function MetricSection({ section, profile, waveform, off }: { section: Section; profile: Profile; waveform?: number[]; off: boolean }) {
   return (
-    <section className="fh-section">
+    <section className={`fh-section${off ? " fh-off" : ""}`}>
       <h2 className="fh-section-bar">{section.title}</h2>
       {waveform && waveform.length > 1 && <Waveform data={waveform} />}
       <div className="fh-grid">
@@ -134,7 +196,7 @@ function Gauge({ metric }: { metric: Metric }) {
         </svg>
         <div className="fh-gauge-inner" style={{ color: gradeColor(metric) }}>
           <span className="fh-gauge-grade">{GRADE_LABEL[metric.grade!]}</span>
-          <span className="fh-gauge-value num">{metric.display}</span>
+          <span className="fh-gauge-value num"><CountUp value={metric.value} display={metric.display} /></span>
         </div>
       </div>
       <p className="fh-gauge-caption">General wellness out of 100</p>
@@ -147,6 +209,7 @@ export default function Report({
   profile,
   date,
   waveform,
+  regions,
   onRescan,
   children,
 }: {
@@ -154,9 +217,11 @@ export default function Report({
   profile: Profile;
   date: Date;
   waveform: number[];
+  regions: RegionScores;
   onRescan: () => void;
   children: React.ReactNode;
 }) {
+  const [tab, setTab] = useState("All");
   return (
     <article className="fh-step">
       <header className="fh-report-head">
@@ -189,8 +254,24 @@ export default function Report({
         <div><dt>Weight</dt><dd>{profile.weightKg} kg</dd></div>
       </dl>
 
+      <CaptureView regions={regions} />
+
+      <div className="fh-report-tabs">
+        <Tabs
+          label="Report sections"
+          items={["All", ...report.sections.map((s) => s.title)].map((t) => [t, t] as const)}
+          value={tab}
+          onChange={setTab}
+        />
+      </div>
       {report.sections.map((s) => (
-        <MetricSection key={s.title} section={s} profile={profile} waveform={s.title === "Heart" ? waveform : undefined} />
+        <MetricSection
+          key={s.title}
+          section={s}
+          profile={profile}
+          waveform={s.title === "Heart" ? waveform : undefined}
+          off={tab !== "All" && tab !== s.title}
+        />
       ))}
 
       <p className="fh-disclaimer">

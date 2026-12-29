@@ -381,7 +381,7 @@ export type HrResult = {
   disclaimer: string;
 };
 
-export type ScanResult = HrResult & { vitals: ScanVitals };
+export type ScanResult = HrResult & { vitals: ScanVitals; capture?: number };
 
 function newScanId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
@@ -671,6 +671,31 @@ function estimateBp(bvpF: number[], hrBpm: number): { systolic: number; diastoli
   return { systolic, diastolic };
 }
 
+/** 0–1 pulse clarity: band power near the heart rate and its harmonic, plus window agreement. */
+export function captureClarity(bvp: number[], hrBpm: number, fs = FS): number {
+  const f0 = hrBpm / 60;
+  const m = mean(bvp);
+  const x = bvp.map((v) => v - m);
+  let near = 0, total = 0;
+  for (let f = HR_LO; f <= HR_HI; f += 0.02) {
+    let re = 0, im = 0;
+    const w = (2 * Math.PI * f) / fs;
+    for (let i = 0; i < x.length; i++) {
+      re += x[i] * Math.cos(w * i);
+      im += x[i] * Math.sin(w * i);
+    }
+    const p = re * re + im * im;
+    total += p;
+    if (Math.abs(f - f0) <= 0.15 || Math.abs(f - 2 * f0) <= 0.15) near += p;
+  }
+  if (total <= 1e-12) return 0;
+  // shortcut: 0.6 band share treated as fully clear; recalibrate with real-device trials.
+  const share = clamp((near / total - 0.15) / 0.45, 0, 1);
+  const { hrs } = slidingHr(bvp, fs);
+  const agree = hrs.length ? hrs.filter((h) => Math.abs(h - hrBpm) <= 8).length / hrs.length : 0;
+  return 0.6 * share + 0.4 * agree;
+}
+
 export function analyzeScan(
   tMs: number[],
   rgb: number[][],
@@ -686,6 +711,7 @@ export function analyzeScan(
   const hrBpm = hr.hr_bpm ?? 72;
   return {
     ...hr,
+    capture: captureClarity(bvpF, hrBpm),
     disclaimer: "Wellness estimates only. Not a medical device and not a substitute for medical advice.",
     vitals: {
       ...estimateBp(bvpF, hrBpm),

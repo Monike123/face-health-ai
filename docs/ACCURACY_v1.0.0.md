@@ -1,6 +1,6 @@
 # FaceHealth v1.0.0 accuracy evidence (internal)
 
-Only measured results are quoted here. The homepage shows the LOSO lab results and training loss; the report makes no accuracy claims.
+Only measured results are quoted here. The research page shows the LOSO lab results and training loss; the report makes no accuracy claims.
 
 ## How each metric is calculated
 
@@ -19,8 +19,10 @@ The screen shows red, green and blue for 6 s each, then white. Before analysis, 
 | Cardiac workload | Derived | heart rate × systolic proxy |
 | Pulse respiratory quotient | Derived | heart rate / respiratory rate |
 | Wellness scores | Proxy | Heuristic scores from metric grades; general wellness is a weighted average |
-| Signal quality | Measured | 0.7 × SQI + 0.3 × face visibility |
+| Capture quality | Measured, unvalidated | 0.6 × pulse clarity + 0.25 × face visibility + 0.15 × stillness. Clarity combines band power within 0.15 Hz of the heart rate and its harmonic with agreement across 10 s windows. Good from 70, Fair from 45, Weak below. Thresholds are tuned on synthetic signals. SQI still drives method selection and fusion |
 | Scan warning | Measured | Face visible under 90% or motion on over 25% of checks |
+
+Per-region strength (`web/lib/regions.ts`) is display-only and reflects visibility, exposure and steadiness of each skin area.
 
 Code: `web/lib/rppg.ts`, `web/lib/report.ts`, `web/lib/physnetOrt.ts`.
 

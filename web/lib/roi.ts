@@ -141,15 +141,6 @@ export function sampleRoiRgb(
   return { fused: [r / n, g / n, b / n], regions, pixelCount: n };
 }
 
-/** @deprecated Prefer sampleRoiRgb — kept for callers that only need fused mean. */
-export function meanRoiRgb(
-  frame: CanvasRenderingContext2D,
-  mask: CanvasRenderingContext2D,
-  polys: Point[][],
-): [number, number, number] | null {
-  return sampleRoiRgb(frame, mask, polys)?.fused ?? null;
-}
-
 /** Named hull polygons for quality checks. */
 export function namedRoiPolygons(
   landmarks: Point[],
