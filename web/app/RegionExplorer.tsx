@@ -1,7 +1,9 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useState } from "react";
+import { AnimatePresence, motion, useInView, useReducedMotion } from "motion/react";
+import dynamic from "next/dynamic";
+import { useEffect, useRef, useState } from "react";
+import Icon from "./Icon";
 import { REGION_IDS, REGION_LABEL, type RegionId } from "@/lib/regions";
 import { Tabs } from "./Site";
 import Face3D from "./three/Face3D";
@@ -43,63 +45,58 @@ const NN = [
   ["Heart rate", "That peak becomes a second heart-rate reading."],
 ];
 
-function NetworkFlow() {
-  const [on, setOn] = useState(0);
-  const [held, setHeld] = useState(false);
-  const still = useReducedMotion();
-  useEffect(() => {
-    if (held || still) return;
-    const id = setInterval(() => setOn((i) => (i + 1) % NN.length), 1800);
-    return () => clearInterval(id);
-  }, [held, still]);
-  return (
-    <div className="fh-nn">
-      <svg viewBox="0 0 360 110" aria-hidden>
-        {[0, 1, 2].map((i) => (
-          <rect key={i} x={8 + i * 6} y={30 + i * 6} width="30" height="38" rx="4" fill="var(--bg)" stroke="var(--primary-strong)" />
-        ))}
-        <polyline points="62,55 70,45 78,62 86,48 94,55" fill="none" stroke="var(--primary)" strokeWidth="2" />
-        {[0, 1, 2].map((c) =>
-          [0, 1, 2].map((r) => (
-            <g key={`${c}${r}`}>
-              {c < 2 && [0, 1, 2].map((q) => <line key={q} x1={118 + c * 26} y1={30 + r * 25} x2={144 + c * 26} y2={30 + q * 25} stroke="var(--bar)" />)}
-              <circle className="fh-nn-node" cx={118 + c * 26} cy={30 + r * 25} r="5" fill="var(--primary-strong)" style={{ animationDelay: `${c * 0.3 + r * 0.1}s` }} />
-            </g>
-          )),
-        )}
-        <polyline points="188,55 198,55 204,35 210,70 216,50 226,55 232,35 238,70 244,55" fill="none" stroke="var(--deep)" strokeWidth="2" />
-        {[10, 16, 12, 48, 14, 9].map((h, i) => (
-          <rect key={i} className="fh-nn-bar" x={258 + i * 8} y={80 - h} width="6" height={h} fill={i === 3 ? "var(--deep)" : "var(--bar)"} style={{ animationDelay: `${i * 0.08}s` }} />
-        ))}
-        <path className="fh-nn-heart" d="M334 68 C318 56 320 42 328 42 C331 42 333 44 334 46 C335 44 337 42 340 42 C348 42 350 56 334 68 Z" fill="var(--primary-strong)" />
-      </svg>
-      <ol>
-        {NN.map(([t], i) => (
-          <li key={t}>
-            <button aria-pressed={on === i} onClick={() => { setHeld(true); setOn(i); }}>{t}</button>
-          </li>
-        ))}
-      </ol>
-      <p className="fh-body">{NN[on][1]}</p>
-      <p className="fh-hint">Illustration of how the reading is made</p>
-    </div>
-  );
-}
+const NetScene = dynamic(() => import("./three/NetScene"), { ssr: false, loading: () => <div className="fh-face-loading" /> });
+const NET_STEP_S = 2.5;
 
 export default function RegionExplorer() {
   const [layer, setLayer] = useState<"skin" | "model">("skin");
   const [region, setRegion] = useState<RegionId>("forehead");
   const skin = layer === "skin";
+  const root = useRef<HTMLDivElement>(null);
+  const inView = useInView(root);
+  const still = useReducedMotion();
+  const clock = useRef(0);
+  const [step, setStep] = useState(0);
+  const [choice, setPlaying] = useState<boolean | null>(null);
+  const playing = choice ?? !still;
+  const running = !skin && playing && inView;
+
+  useEffect(() => {
+    if (!running) return;
+    let id = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      clock.current = (clock.current + Math.min(0.1, Math.max(0, (now - last) / 1000))) % (NET_STEP_S * NN.length);
+      last = now;
+      setStep(Math.floor(clock.current / NET_STEP_S));
+      id = requestAnimationFrame(tick);
+    };
+    id = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(id);
+  }, [running]);
   const chain = [REGION_LABEL[region], "Colour signal", "Combined pulse", "Heart rate, beat variation, breathing"];
 
   return (
-    <div className="fh-explore">
+    <div className="fh-explore" ref={root}>
       <div className="fh-explore-face">
-        <Face3D heat active={skin ? region : null} onSelect={skin ? setRegion : undefined} whole={!skin} />
-        <p className="fh-hint">Illustrative heatmap. Drag to turn the face{skin ? ", tap a highlighted area" : ""}</p>
+        {skin ? (
+          <>
+            <Face3D heat active={region} onSelect={setRegion} />
+            <p className="fh-hint">Illustrative heatmap. Drag to turn the face, tap a highlighted area</p>
+          </>
+        ) : (
+          <>
+            <div className="fh-face3d"><NetScene clock={clock} /></div>
+            <p className="fh-hint">Illustration of how the reading is made</p>
+          </>
+        )}
       </div>
       <div>
-        <Tabs label="Capture layer" items={[["skin", "Skin regions"], ["model", "Neural network"]] as const} value={layer} onChange={setLayer} />
+        <Tabs label="Capture layer" items={[["skin", "Skin regions"], ["model", "Neural network"]] as const} value={layer} onChange={(l) => {
+            clock.current = 0;
+            setStep(0);
+            setLayer(l);
+          }} />
         {skin && (
           <div className="fh-region-btns" role="group" aria-label="Skin region">
             {REGION_IDS.map((r) => (
@@ -108,7 +105,7 @@ export default function RegionExplorer() {
           </div>
         )}
         <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={`${layer}${region}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
+          <motion.div key={skin ? region : layer} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
             {skin ? (
               <>
                 <h3 className="fh-h3">{REGION_LABEL[region]}</h3>
@@ -120,7 +117,21 @@ export default function RegionExplorer() {
               <>
                 <h3 className="fh-h3">Our custom neural network</h3>
                 <p className="fh-body">It looks at the whole face near the end of the scan and estimates heart rate a second way.</p>
-                <NetworkFlow />
+                <div className="fh-nn">
+                  <div className="fh-nn-head">
+                    <button className="fh-round" aria-label={playing ? "Pause animation" : "Play animation"} onClick={() => setPlaying(!playing)}>
+                      <Icon name={playing ? "pause" : "play"} />
+                    </button>
+                    <div>
+                      <span className="fh-kicker num">Step {step + 1} of {NN.length}</span>
+                      <strong>{NN[step][0]}</strong>
+                    </div>
+                  </div>
+                  <div className="fh-progress" aria-hidden>
+                    <span style={{ transform: `scaleX(${(step + 1) / NN.length})` }} />
+                  </div>
+                  <motion.p key={step} className="fh-body" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>{NN[step][1]}</motion.p>
+                </div>
               </>
             )}
           </motion.div>
