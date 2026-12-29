@@ -31,6 +31,9 @@ export function regionStrength(trace: ([number, number, number] | null)[]): numb
   return Math.round(100 * (seen.length / trace.length) * (0.5 * exposure + 0.5 * steady));
 }
 
+/** Heatmap colour for a 0–100 strength, from blue to red. */
+export const heatColor = (v: number) => `hsl(${Math.round(220 - 2.2 * Math.min(100, Math.max(0, v)))} 85% 52%)`;
+
 export function regionScores(t: RegionTrace): RegionScores {
   return {
     forehead: regionStrength(t.forehead),

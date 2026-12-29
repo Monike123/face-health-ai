@@ -18,6 +18,7 @@ const loadMesh = () =>
 const GREEN = new THREE.Color("#339a31");
 const DEEP = new THREE.Color("#0d4d12");
 const LIME = new THREE.Color("#8fdc3c");
+const WHITE = new THREE.Color(0xffffff);
 
 /** Clip a triangle to a convex hull in the xy plane, keeping its depth. */
 function clipToHull(tri: THREE.Vector3[], hull: { x: number; y: number }[]) {
@@ -67,8 +68,10 @@ export default function FaceScene(props: FaceProps) {
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(32, 1, 1, 200);
         camera.position.set(0, 0, 44);
+        const rig = new THREE.Group();
         const head = new THREE.Group();
-        scene.add(head);
+        rig.add(head);
+        scene.add(rig);
 
         const ambient = new THREE.AmbientLight(0xffffff, 1.6);
         const key = new THREE.DirectionalLight(0xffffff, 2.2);
@@ -79,20 +82,23 @@ export default function FaceScene(props: FaceProps) {
         geo.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
         geo.setIndex(f);
         geo.computeVertexNormals();
+        const heat = Boolean(latest.current.heat);
         const skin = new THREE.MeshStandardMaterial({
-          color: 0xdff2dc, roughness: 0.55, transparent: true, opacity: 0.88, side: THREE.DoubleSide,
+          color: heat ? 0xffffff : 0xdff2dc, vertexColors: heat, roughness: 0.55, transparent: true, opacity: 0.88, side: THREE.DoubleSide,
         });
+        const heatColors = new Float32Array(v.length);
+        if (heat) geo.setAttribute("color", new THREE.BufferAttribute(heatColors, 3));
         head.add(new THREE.Mesh(geo, skin));
 
         const wire = new THREE.WireframeGeometry(geo);
-        head.add(new THREE.LineSegments(wire, new THREE.LineBasicMaterial({ color: GREEN, transparent: true, opacity: 0.22 })));
+        head.add(new THREE.LineSegments(wire, new THREE.LineBasicMaterial({ color: heat ? 0x1b2a3a : GREEN, transparent: true, opacity: heat ? 0.12 : 0.22 })));
 
         const n = v.length / 3;
         const colors = new Float32Array(n * 3);
         const dots = new THREE.BufferGeometry();
         dots.setAttribute("position", geo.getAttribute("position"));
         dots.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-        head.add(new THREE.Points(dots, new THREE.PointsMaterial({ size: 0.32, vertexColors: true, depthTest: false, transparent: true })));
+        if (!heat) head.add(new THREE.Points(dots, new THREE.PointsMaterial({ size: 0.32, vertexColors: true, depthTest: false, transparent: true })));
 
         const P = (i: number) => new THREE.Vector3(v[i * 3], v[i * 3 + 1], v[i * 3 + 2]);
         const regions = REGION_IDS.map((id) => {
@@ -115,28 +121,28 @@ export default function FaceScene(props: FaceProps) {
           return { id, mesh, m, center };
         });
 
-        const camPos = new THREE.Vector3(-8, -8.5, 9);
-        const cam = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.6, 1.2), new THREE.MeshStandardMaterial({ color: DEEP }));
-        cam.position.copy(camPos);
-        cam.lookAt(0, 0, 0);
-        const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.8, 16), new THREE.MeshStandardMaterial({ color: GREEN }));
+        const camPos = new THREE.Vector3(0, 0, 17);
+        const cam = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.2, 1.4), new THREE.MeshStandardMaterial({ color: DEEP }));
+        cam.position.set(0, 0, 18.2);
+        const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 1.2, 16), new THREE.MeshStandardMaterial({ color: LIME }));
         lens.rotation.x = Math.PI / 2;
-        lens.position.z = 0.9;
+        lens.position.z = -1.2;
         cam.add(lens);
-        scene.add(cam);
+        head.add(cam);
         const rayGeo = new THREE.BufferGeometry();
-        const rayPos = new Float32Array(regions.length * 6);
-        rayGeo.setAttribute("position", new THREE.BufferAttribute(rayPos, 3));
+        rayGeo.setAttribute("position", new THREE.Float32BufferAttribute(
+          regions.flatMap((g) => [camPos.x, camPos.y, camPos.z, g.center.x, g.center.y, g.center.z]), 3));
         const rays = new THREE.LineSegments(rayGeo, new THREE.LineBasicMaterial({ color: GREEN, transparent: true, opacity: 0.7 }));
-        rays.frustumCulled = false;
-        scene.add(rays);
+        head.add(rays);
         const sparkGeo = new THREE.SphereGeometry(0.28, 8, 8);
         const sparkMat = new THREE.MeshBasicMaterial({ color: DEEP });
         const sparks = regions.map(() => {
           const s = new THREE.Mesh(sparkGeo, sparkMat);
-          scene.add(s);
+          head.add(s);
           return s;
         });
+        const spread = regions.map((g) => Float32Array.from({ length: n }, (_, i) =>
+          Math.min(1, 1.6 * Math.exp(-((v[i * 3] - g.center.x) ** 2 + (v[i * 3 + 1] - g.center.y) ** 2) / 9))));
 
         const plane = new THREE.Mesh(
           new THREE.PlaneGeometry(18, 0.12),
@@ -156,7 +162,7 @@ export default function FaceScene(props: FaceProps) {
           const w = el.clientWidth || 1, h = el.clientHeight || 1;
           renderer.setSize(w, h, false);
           camera.aspect = w / h;
-          camera.position.z = w / h < 0.9 ? 52 : 44;
+          camera.position.z = (w / h < 0.9 ? 52 : 44) + (latest.current.rays ? 3 : 0);
           camera.updateProjectionMatrix();
         };
         const ro = new ResizeObserver(resize);
@@ -172,7 +178,9 @@ export default function FaceScene(props: FaceProps) {
         };
         let drag: { x: number; y: number; moved: number } | null = null;
         let hover: RegionId | null = null;
-        let ry = 0, rx = 0, vy = 0, vx = 0, tx = 0, ty = 0;
+        const restY = latest.current.rays ? -0.75 : 0, restX = latest.current.rays ? 0.18 : 0;
+        if (latest.current.rays) head.position.z = -7;
+        let ry = restY, rx = restX, vy = 0, vx = 0, tx = 0, ty = 0;
         const down = (e: PointerEvent) => {
           drag = { x: e.clientX, y: e.clientY, moved: 0 };
           canvas.setPointerCapture(e.pointerId);
@@ -181,8 +189,8 @@ export default function FaceScene(props: FaceProps) {
           if (drag) {
             const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
             drag.moved += Math.abs(dx) + Math.abs(dy);
-            ry = THREE.MathUtils.clamp(ry + dx * 0.01, -1.2, 1.2);
-            rx = THREE.MathUtils.clamp(rx + dy * 0.008, -0.6, 0.6);
+            ry = THREE.MathUtils.clamp(ry + dx * 0.01, restY - 1.2, restY + 1.2);
+            rx = THREE.MathUtils.clamp(rx + dy * 0.008, restX - 0.6, restX + 0.6);
             drag.x = e.clientX;
             drag.y = e.clientY;
             return;
@@ -219,7 +227,6 @@ export default function FaceScene(props: FaceProps) {
         const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting));
         io.observe(el);
 
-        const tmp = new THREE.Vector3();
         const col = new THREE.Color();
         let frame = 0;
         let last = performance.now();
@@ -232,16 +239,16 @@ export default function FaceScene(props: FaceProps) {
           const t = still ? 0 : now / 1000;
 
           if (!drag) {
-            const gy = ty + (still ? 0 : Math.sin(t * 0.5) * 0.28);
+            const gy = restY + ty + (still ? 0 : Math.sin(t * 0.5) * 0.2);
             vy += ((gy - ry) * 40 - vy * 9) * dt;
-            vx += ((tx - rx) * 40 - vx * 9) * dt;
+            vx += ((restX + tx - rx) * 40 - vx * 9) * dt;
             ry += vy * dt;
             rx += vx * dt;
           }
-          head.rotation.set(rx, ry, 0);
+          rig.rotation.set(rx, ry, 0);
 
           const beat = still ? 0.5 : Math.pow(Math.max(0, Math.sin(t * Math.PI * 2.2)), 3);
-          for (let i = 0; i < n; i++) {
+          for (let i = 0; !heat && i < n; i++) {
             const y = v[i * 3 + 1];
             const wave = still ? 0 : Math.max(0, Math.sin(y * 0.45 - t * 4));
             col.copy(GREEN).lerp(LIME, wave * 0.8);
@@ -249,14 +256,24 @@ export default function FaceScene(props: FaceProps) {
           }
           dots.attributes.color.needsUpdate = true;
 
+          if (heat) {
+            const level = regions.map((g) => (p.scores ? p.scores[g.id] / 100 : p.active === g.id ? 1 : 0.45));
+            for (let i = 0; i < n; i++) {
+              let h = p.whole ? 0.35 + 0.5 * Math.max(0, Math.sin(v[i * 3 + 1] * 0.5 - t * 3)) : 0;
+              if (!p.whole) spread.forEach((w, k) => (h = Math.max(h, w[i] * level[k])));
+              col.setHSL((220 - 220 * h) / 360, 0.85, 0.52, THREE.SRGBColorSpace);
+              heatColors.set([col.r, col.g, col.b], i * 3);
+            }
+            geo.attributes.color.needsUpdate = true;
+          }
           for (const g of regions) {
-            g.mesh.visible = !p.whole;
+            g.mesh.visible = !p.whole && (!heat || p.active === g.id || hover === g.id);
             const on = p.active === g.id || hover === g.id;
             const base = p.scores ? 0.15 + (p.scores[g.id] / 100) * 0.7 : p.active ? 0.25 : 0.45;
-            g.m.color.copy(on ? LIME : GREEN);
-            g.m.opacity = on ? 0.95 : Math.min(1, base + beat * 0.15);
+            g.m.color.copy(heat ? WHITE : on ? LIME : GREEN);
+            g.m.opacity = heat ? 0.25 : on ? 0.95 : Math.min(1, base + beat * 0.15);
           }
-          skin.emissive.copy(GREEN).multiplyScalar(p.whole ? 0.18 + beat * 0.1 : beat * 0.04);
+          skin.emissive.copy(GREEN).multiplyScalar(heat ? 0 : p.whole ? 0.18 + beat * 0.1 : beat * 0.04);
           box.visible = Boolean(p.whole);
 
           const lx = p.light ?? 0;
@@ -264,19 +281,15 @@ export default function FaceScene(props: FaceProps) {
           key.intensity = 2.2 - Math.abs(lx) * 1.4;
           ambient.intensity = 1.6 - Math.abs(lx) * 0.9;
 
-          plane.visible = !still && p.light === undefined;
+          plane.visible = !still && !heat && p.light === undefined;
           plane.position.y = Math.sin(t * 1.2) * 9;
 
           const showRays = Boolean(p.rays);
           cam.visible = rays.visible = showRays;
-          head.updateMatrixWorld();
           regions.forEach((g, i) => {
-            tmp.copy(g.center).applyMatrix4(head.matrixWorld);
-            rayPos.set([camPos.x, camPos.y, camPos.z, tmp.x, tmp.y, tmp.z], i * 6);
             sparks[i].visible = showRays;
-            sparks[i].position.lerpVectors(camPos, tmp, still ? 0.5 : (t * 0.7 + i / 3) % 1);
+            sparks[i].position.lerpVectors(camPos, g.center, still ? 0.5 : (t * 0.7 + i / 3) % 1);
           });
-          rayGeo.attributes.position.needsUpdate = true;
           renderer.render(scene, camera);
         };
         frame = requestAnimationFrame(loop);
@@ -310,7 +323,7 @@ export default function FaceScene(props: FaceProps) {
 
   return (
     <div ref={host} className="fh-face-canvas">
-      {failed && <FaceMap active={props.active} scores={props.scores} onSelect={props.onSelect} />}
+      {failed && <FaceMap active={props.active} scores={props.scores} onSelect={props.onSelect} heat={props.heat} />}
     </div>
   );
 }

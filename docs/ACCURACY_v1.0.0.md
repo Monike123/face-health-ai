@@ -1,6 +1,6 @@
 # FaceHealth v1.0.0 accuracy evidence (internal)
 
-Only measured results are quoted here. The research page shows the LOSO lab results and training loss; the report makes no accuracy claims.
+Only measured results are quoted here. The research page shows the headline LOSO lab results; the report makes no accuracy claims.
 
 ## How each metric is calculated
 

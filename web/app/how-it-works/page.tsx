@@ -11,7 +11,7 @@ const PIPELINE = [
   ["Face tracking", "478 facial points keep track of your face."],
   ["Skin signal", "Tiny colour changes are read from skin regions."],
   ["Signal analysis", "POS, CHROM and Green methods pull out the pulse."],
-  ["PhysNetV2 fusion", "Our neural network adds a second heart-rate reading."],
+  ["Custom model", "Our custom neural network adds a second heart-rate reading."],
   ["Report", "Each result is graded and explained in plain language."],
 ];
 

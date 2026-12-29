@@ -31,22 +31,25 @@ function Details() {
   );
 }
 
-function Light({ onTouch }: { onTouch: () => void }) {
+function Light({ onTouch, playing }: { onTouch: () => void; playing: boolean }) {
   const [x, setX] = useState(-0.8);
   const [held, setHeld] = useState(false);
+  const pos = useRef(-0.8);
   const still = useReducedMotion();
   useEffect(() => {
-    if (held || still) return;
+    if (held || still || !playing) return;
+    const from = pos.current;
     const t0 = performance.now();
     let id = 0;
     const tick = (now: number) => {
       const k = Math.min(1, (now - t0) / 2200);
-      setX(-0.8 * (1 - k * (2 - k)));
+      pos.current = from * (1 - k * (2 - k));
+      setX(pos.current);
       if (k < 1) id = requestAnimationFrame(tick);
     };
     id = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(id);
-  }, [held, still]);
+  }, [held, still, playing]);
   const ok = Math.abs(x) < 0.3;
   return (
     <div className="fh-demo-light">
@@ -60,6 +63,10 @@ function Light({ onTouch }: { onTouch: () => void }) {
           step={0.01}
           value={x}
           aria-label="Light position"
+          onPointerDown={() => {
+            setHeld(true);
+            onTouch();
+          }}
           onChange={(e) => {
             setHeld(true);
             onTouch();
@@ -103,11 +110,12 @@ function ReportDemo() {
 
 export default function Walkthrough() {
   const [[step, dir], setStep] = useState<[number, number]>([0, 1]);
-  const [playing, setPlaying] = useState(true);
+  const [choice, setPlaying] = useState<boolean | null>(null);
   const ref = useRef<HTMLDivElement>(null);
-  const inView = useInView(ref, { amount: 0.4 });
+  const inView = useInView(ref, { amount: "some" });
   const still = useReducedMotion();
-  const auto = playing && inView && !still;
+  const playing = choice ?? !(still && inView);
+  const auto = playing && inView;
 
   useEffect(() => {
     if (!auto) return;
@@ -138,7 +146,11 @@ export default function Walkthrough() {
           ))}
         </ol>
         <div className="fh-progress" aria-hidden>
-          <motion.span animate={{ scaleX: (step + 1) / STEPS.length }} initial={false} />
+          <span
+            key={`${step}${auto}`}
+            className={auto ? "run" : undefined}
+            style={{ "--from": step / STEPS.length, "--to": (step + 1) / STEPS.length } as React.CSSProperties}
+          />
         </div>
         <p className="fh-body" aria-live="polite">{s.body}</p>
         <div className="fh-walk-ctl">
@@ -165,7 +177,7 @@ export default function Walkthrough() {
             exit="out"
           >
             {step === 0 && <Details />}
-            {step === 1 && <Light onTouch={() => setPlaying(false)} />}
+            {step === 1 && <Light playing={auto} onTouch={() => setPlaying(false)} />}
             {step === 2 && <Camera />}
             {step === 3 && <ReportDemo />}
           </motion.div>

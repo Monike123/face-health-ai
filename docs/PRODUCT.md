@@ -16,7 +16,7 @@ FaceHealth AI is a **wellness** tool that estimates wellness metrics from facial
 ## Pages
 
 - `/how-it-works`: walkthrough, signal pipeline and report contents.
-- `/research`: PhysNetV2, lab charts, datasets and citations.
+- `/research`: custom model summary, headline lab figures and source links.
 - `/business`: use cases and partnership options.
 - `/contact`: Ridlan AI Foundation details from `web/lib/org.ts` and a form that opens a prefilled email.
 

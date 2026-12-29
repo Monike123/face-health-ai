@@ -5,7 +5,7 @@ import { useEffect, useId, useState } from "react";
 import Icon from "../Icon";
 import { Tabs } from "../Site";
 import Face3D from "../three/Face3D";
-import { REGION_IDS, REGION_LABEL, type RegionId, type RegionScores } from "@/lib/regions";
+import { heatColor, REGION_IDS, REGION_LABEL, type RegionId, type RegionScores } from "@/lib/regions";
 import { dailyActions, METRIC_INFO, metricTip, scaleBands } from "@/lib/metricInfo";
 import { GRADE_LABEL, type Metric, type Profile, type Report as ReportData, type Section } from "@/lib/report";
 
@@ -95,11 +95,16 @@ function CaptureView({ regions }: { regions: RegionScores }) {
       <h2 className="fh-section-bar">Where your data came from</h2>
       <div className="fh-explore fh-capture-body">
         <div className="fh-explore-face">
-          <Face3D scores={regions} active={active} onSelect={setActive} />
+          <Face3D heat scores={regions} active={active} onSelect={setActive} />
+          <div className="fh-heat-legend">
+            Weak
+            <i style={{ background: `linear-gradient(90deg, ${[0, 25, 50, 75, 100].map(heatColor).join(",")})` }} />
+            Strong
+          </div>
         </div>
         <div>
           <p className="fh-body">
-            This is a generic face model, not your photo. Shading shows how steadily each skin area
+            This is a generic face model, not your photo. The heatmap shows how well each skin area
             was captured. All three areas were combined into your pulse signal.
           </p>
           <ul className="fh-region-list num">
@@ -107,7 +112,7 @@ function CaptureView({ regions }: { regions: RegionScores }) {
               <li key={r}>
                 <button aria-pressed={active === r} onClick={() => setActive(active === r ? null : r)}>
                   <span>{REGION_LABEL[r]}</span>
-                  <i><b style={{ transform: `scaleX(${regions[r] / 100})` }} /></i>
+                  <i><b style={{ transform: `scaleX(${regions[r] / 100})`, background: heatColor(regions[r]) }} /></i>
                   <strong>{regions[r]}</strong>
                 </button>
               </li>

@@ -12,6 +12,7 @@ export type FaceProps = {
   whole?: boolean;
   light?: number;
   follow?: boolean;
+  heat?: boolean;
 };
 
 const FaceScene = dynamic(() => import("./FaceScene"), {
