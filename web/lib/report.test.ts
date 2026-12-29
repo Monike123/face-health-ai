@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { dailyActions, METRIC_INFO, scaleBands } from "./metricInfo";
 import { buildReport, gradeBmi, gradeHr, gradeRespiratory, gradeRmssd, gradeWellness } from "./report";
 import { analyzeScan, hrvFromBvp, respiratoryRate } from "./rppg";
 
@@ -28,6 +29,21 @@ describe("buildReport", () => {
 
   it("returns finite values for every metric", () => {
     for (const m of all) assert.ok(Number.isFinite(m.value), m.label);
+  });
+
+  it("explains every metric and aligns scales with grades", () => {
+    const profile = { age: 30, gender: "male", heightCm: 175, weightKg: 70 } as const;
+    for (const m of all) {
+      const info = METRIC_INFO[m.label];
+      assert.ok(info, m.label);
+      const bands = scaleBands(m.label, profile);
+      if (!bands.length) continue;
+      const v = Math.min(info.range[1], Math.max(info.range[0], m.value));
+      const band = bands.find((b) => v >= b.from && v < b.to) ?? bands[bands.length - 1];
+      assert.equal(band.grade, info.grade!(v, profile), m.label);
+      if (v === m.value) assert.equal(band.grade, m.grade, m.label);
+    }
+    assert.ok(dailyActions(report).length >= 1);
   });
 });
 

@@ -13,7 +13,8 @@ v1.0.0 replaces the heart-rate result with a graded wellness report. The product
 - Keep a slow red, green, blue screen light before steady white, levelling each stage before analysis. Remove the skin-warmth proxy.
 - Exclude disease-risk scores (Covid, stroke, diabetes, hypertension, heart failure, coronary disease, claudication).
 - ADR-001 wellness intended use is unchanged. Every report carries the wellness disclaimer.
-- Accuracy evidence stays internal in `docs/ACCURACY_v1.0.0.md`.
+- The homepage shows the PhysNetV2 LOSO lab results and training loss, captioned as lab results on 8 recordings. Other accuracy evidence stays internal in `docs/ACCURACY_v1.0.0.md`.
+- Each report metric has a plain explanation, a scale aligned with its grade and a simple everyday tip.
 
 ## Consequences
 - Blood pressure, oxygen, stress and wellness scores are unvalidated proxies shown as plain numbers.

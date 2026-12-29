@@ -738,7 +738,7 @@ export default function ScanClient() {
       )}
 
       {phase === "result" && result && profile && (
-        <Report report={result.report} profile={profile} date={result.date} onRescan={startCamera}>
+        <Report report={result.report} profile={profile} date={result.date} waveform={result.scan.waveform} onRescan={startCamera}>
           <Feedback scan={result.scan} samples={samplesRef} />
         </Report>
       )}

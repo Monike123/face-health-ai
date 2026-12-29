@@ -6,11 +6,11 @@ FaceHealth AI is a **wellness** tool that estimates wellness metrics from facial
 
 ## User journey
 
-1. Home → start your scan.
+1. Home: everyday uses, business use cases, how it works and research results → start your scan.
 2. Profile: age, gender, height and weight, kept on the device.
 3. Camera check: lighting, centered, distance and movement.
 4. 30-second scan with live heart rate.
-5. Graded report: Heart, Blood, Wellness, Scan quality and Other.
+5. Graded report: Heart, Blood, Wellness, Breathing and Scan quality, with explanations, scales and daily tips from `web/lib/metricInfo.ts`.
 6. Scan again, save as PDF, or optional feedback → Neon.
 
 ## Architecture (production)
@@ -22,4 +22,4 @@ FaceHealth AI is a **wellness** tool that estimates wellness metrics from facial
 
 ## Signal methods
 
-POS, CHROM and Green are compared by SQI. PhysNetV2 runs in a Web Worker and is fused with the classical heart rate, falling back to classical on failure. Metric details are in [`ACCURACY_v1.0.0.md`](ACCURACY_v1.0.0.md).
+POS, CHROM and Green are compared by SQI. PhysNetV2 runs in a Web Worker and is fused with the classical heart rate, falling back to classical on failure. Metric details are in [`ACCURACY_v1.0.0.md`](ACCURACY_v1.0.0.md). Public lab figures live in `web/lib/research.ts`.

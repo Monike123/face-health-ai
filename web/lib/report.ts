@@ -146,6 +146,7 @@ export function buildReport(
           wellness("Respiratory wellness", respiratory),
         ],
       },
+      { title: "Breathing", metrics: [metric("Respiratory rate", rr, 2, "breaths/min", gRr)] },
       {
         title: "Scan quality",
         metrics: [
@@ -159,7 +160,6 @@ export function buildReport(
           },
         ],
       },
-      { title: "Other", metrics: [metric("Respiratory rate", rr, 2, "breaths/min", gRr)] },
     ],
   };
 }
