@@ -12,7 +12,7 @@
 - Confidence labels and the PhysNet toggle are removed from the UI.
 - PhysNetV2 runs by default in a Web Worker and is fused with classical rPPG.
 - Fixed PhysNet crop timing: crops are now resampled to 30 fps.
-- Removed the RGB flash and skin-warmth proxy.
+- RGB screen light now cycles red, green and blue before steady white, with each stage levelled before analysis. Removed the skin-warmth proxy.
 - iOS fixes: camera requested on tap, autoplay and tap-to-start, CPU face tracking, frame watchdog, reused canvases.
 - Analysis runs fully on the device.
 - Restored Python lint, typecheck and config tests.

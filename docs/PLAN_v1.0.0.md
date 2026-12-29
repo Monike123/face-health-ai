@@ -63,7 +63,7 @@ All changes are in [web/app/scan/ScanClient.tsx](../web/app/scan/ScanClient.tsx)
 ## 3. Improve capture and model use
 
 - [x] Fix the scan at 30 seconds on every device. Extend to 40 seconds only when fewer than 120 samples were captured.
-- [x] Remove the RGB flash. Changing screen colour contaminates the pulse signal. Use a steady white surround on the front camera.
+- [x] Cycle red, green and blue screen light before steady white, and level each stage before analysis to limit contamination.
 - [x] Fix the PhysNet timing bug: crops are taken about every 100 ms but analysed as 30 fps. Capture timestamped crops during the final 4.3 seconds and resample them onto a 30 fps, 128-frame grid.
 - [x] Smooth the face crop box over time to reduce jitter.
 - [x] Enable PhysNet by default with no toggle. Preload it after the camera is running.
@@ -138,8 +138,8 @@ Rewrite [web/app/globals.css](../web/app/globals.css) and update [web/app/layout
 
 ## 7. Screens
 
-- [x] [web/app/Shell.tsx](../web/app/Shell.tsx): white header with FaceHealth AI, a Privacy link and the wellness footer. Remove the version link from navigation.
-- [x] [web/app/HomeClient.tsx](../web/app/HomeClient.tsx) and [web/app/HomeActions.tsx](../web/app/HomeActions.tsx): headline about a 30-second wellness face scan, one large primary button, and a preview of the report layout using clearly labelled sample values.
+- [x] [web/app/Shell.tsx](../web/app/Shell.tsx): green header with FaceHealth AI, a Privacy link and the wellness footer. Remove the version link from navigation.
+- [x] [web/app/HomeClient.tsx](../web/app/HomeClient.tsx) and [web/app/HomeActions.tsx](../web/app/HomeActions.tsx): headline about a 30-second wellness face scan, one large primary button, and the reference landing layout with scan steps only; metrics appear after the scan.
 - [x] Profile step in [web/app/scan/ScanClient.tsx](../web/app/scan/ScanClient.tsx): labelled inputs for age, gender, height (cm) and weight (kg), inline validation with a short shake, and values kept only in memory.
 - [x] Camera check: camera preview with a face guide and four live conditions, Lighting, Centered, Distance and Movement, each turning green when met. Primary button "Start scan".
 - [x] Scanning: centred camera, "Stay centered and keep still", seconds remaining, live heart rate, and a Stop button.

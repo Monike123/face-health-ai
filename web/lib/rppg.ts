@@ -538,6 +538,36 @@ export function hrFromTrace(
   };
 }
 
+/** Seconds each of the red, green and blue screen lights is held before steady white. */
+export const FLASH_S = 6;
+const FLASH_SETTLE_S = 0.8;
+
+export function flashStage(elapsedS: number): number {
+  return Math.min(3, Math.max(0, Math.floor(elapsedS / FLASH_S)));
+}
+
+/** Remove the colour step from each screen-light stage and skip camera settling after switches. */
+export function levelFlashTrace(tMs: number[], rgb: number[][], startMs: number) {
+  const t: number[] = [];
+  const out: number[][] = [];
+  const stage: number[] = [];
+  const sums = [0, 1, 2, 3].map(() => [0, 0, 0, 0]);
+  tMs.forEach((ms, i) => {
+    const e = (ms - startMs) / 1000;
+    const k = flashStage(e);
+    if (k > 0 && e - k * FLASH_S < FLASH_SETTLE_S) return;
+    t.push(ms);
+    out.push(rgb[i]);
+    stage.push(k);
+    for (let c = 0; c < 3; c++) sums[k][c] += rgb[i][c];
+    sums[k][3]++;
+  });
+  if (t.length < 30) return { t: tMs, rgb };
+  const ref = [0, 1, 2].map((c) => mean(out.map((r) => r[c])));
+  const gain = sums.map((s) => [0, 1, 2].map((c) => (s[3] && s[c] > 0 ? (ref[c] * s[3]) / s[c] : 1)));
+  return { t, rgb: out.map((r, i) => r.map((v, c) => v * gain[stage[i]][c])) };
+}
+
 /** Live heart rate from the latest 12 s, once 10 s of samples exist. */
 export function liveHrEstimate(tMs: number[], rgb: number[][]): number | null {
   if (tMs.length < 80) return null;

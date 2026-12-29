@@ -3,7 +3,7 @@ import { GRADE_LABEL, type Metric, type Profile, type Report as ReportData, type
 
 const gradeColor = (m: Metric) => (m.grade ? `var(--${m.grade})` : "var(--muted)");
 
-export function MetricSection({ section }: { section: Section }) {
+function MetricSection({ section }: { section: Section }) {
   return (
     <section className="fh-section">
       <h2 className="fh-section-bar">{section.title}</h2>

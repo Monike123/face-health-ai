@@ -4,7 +4,7 @@ import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import Icon from "../Icon";
 import Report from "./Report";
-import { analyzeScan, liveHrEstimate, type ScanResult } from "@/lib/rppg";
+import { analyzeScan, flashStage, levelFlashTrace, liveHrEstimate, type ScanResult } from "@/lib/rppg";
 import { assessQuality, canStartScan, resetQualityState, type QualityFlags } from "@/lib/quality";
 import { roiPolygons, sampleRoiRgb } from "@/lib/roi";
 import { buildReport, type Profile, type Report as ReportData } from "@/lib/report";
@@ -27,6 +27,12 @@ const WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/was
 const MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 const APP_VERSION = "1.0.0";
+const FLASH = [
+  ["#e5252a", "Red"],
+  ["#22c55e", "Green"],
+  ["#2f6bff", "Blue"],
+  ["#ffffff", "White"],
+] as const;
 
 type Phase = "profile" | "loading" | "ready" | "scanning" | "processing" | "result" | "error";
 type Lm = { x: number; y: number; z: number }[];
@@ -72,7 +78,13 @@ function deviceClass(): string {
   return "desktop";
 }
 
-function drawGuide(ctx: CanvasRenderingContext2D, lm: Lm | null, ok: boolean, progress: number | null) {
+function drawGuide(
+  ctx: CanvasRenderingContext2D,
+  lm: Lm | null,
+  ok: boolean,
+  progress: number | null,
+  scan?: { color: string; sweep: number | null },
+) {
   const { width: w, height: h } = ctx.canvas;
   ctx.clearRect(0, 0, w, h);
   let cx = w / 2,
@@ -96,6 +108,44 @@ function drawGuide(ctx: CanvasRenderingContext2D, lm: Lm | null, ok: boolean, pr
     ry = ((y1 - y0) / 2) * h * 1.2;
   }
   const lw = Math.max(3, w * 0.006);
+  if (scan) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.globalAlpha = scan.color === "#ffffff" ? 0.06 : 0.22;
+    ctx.fillStyle = scan.color;
+    ctx.fillRect(cx - rx, cy - ry, rx * 2, ry * 2);
+    if (lm) {
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = "#ffffff";
+      const d = Math.max(1.5, w * 0.003);
+      for (let i = 0; i < lm.length; i += 3) ctx.fillRect(lm[i].x * w, lm[i].y * h, d, d);
+    }
+    if (scan.sweep !== null) {
+      const y = cy - ry + scan.sweep * ry * 2;
+      const band = ry * 0.35;
+      const g = ctx.createLinearGradient(0, y - band, 0, y);
+      g.addColorStop(0, "rgba(156,228,82,0)");
+      g.addColorStop(1, "rgba(156,228,82,0.55)");
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - rx, y - band, rx * 2, band);
+      ctx.fillStyle = "#c8f59a";
+      ctx.fillRect(cx - rx, y - lw / 2, rx * 2, lw);
+    }
+    ctx.restore();
+    if (scan.sweep !== null) {
+      const p = (scan.sweep * 2) % 1;
+      ctx.globalAlpha = 0.7 * (1 - p);
+      ctx.strokeStyle = scan.color === "#ffffff" ? "#9ce452" : "#ffffff";
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx * (1 + 0.18 * p), ry * (1 + 0.18 * p), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
   ctx.lineWidth = lw;
   ctx.strokeStyle = progress === null && ok ? "#9ce452" : "rgba(255,255,255,0.55)";
   ctx.beginPath();
@@ -154,6 +204,7 @@ export default function ScanClient() {
   const [ratio, setRatio] = useState(4 / 3);
   const [secondsLeft, setSecondsLeft] = useState(SCAN_S);
   const [progress, setProgress] = useState(0);
+  const [stage, setStage] = useState(0);
   const [liveBpm, setLiveBpm] = useState<number | null>(null);
   const [result, setResult] = useState<{ scan: ScanResult; report: ReportData; date: Date } | null>(null);
   const [error, setError] = useState("");
@@ -296,6 +347,8 @@ export default function ScanClient() {
     let useRaf = false;
     let watchdog = 0;
     let pending = false;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let shownStage = -1;
 
     const schedule = () => {
       const v = videoRef.current;
@@ -386,6 +439,11 @@ export default function ScanClient() {
         prevNose = null;
       }
       const elapsed = (now - s.start) / 1000;
+      const k = flashStage(elapsed);
+      if (k !== shownStage) {
+        shownStage = k;
+        setStage(k);
+      }
       const rgb = sample();
       if (rgb && face) {
         s.t.push(now);
@@ -409,7 +467,7 @@ export default function ScanClient() {
         cropsRef.current.clear();
       }
       const prog = Math.min(1, elapsed / target);
-      drawGuide(octx, face, true, prog);
+      drawGuide(octx, face, true, prog, { color: FLASH[k][0], sweep: still ? null : (elapsed % 2.4) / 2.4 });
 
       if (now - lastHud >= 200) {
         lastHud = now;
@@ -418,7 +476,8 @@ export default function ScanClient() {
       }
       if (now - lastLive >= 1000) {
         lastLive = now;
-        const bpm = liveHrEstimate(s.t, s.rgb);
+        const lv = levelFlashTrace(s.t, s.rgb, s.start);
+        const bpm = liveHrEstimate(lv.t, lv.rgb);
         if (bpm !== null) setLiveBpm(bpm);
       }
       if (elapsed >= target) {
@@ -437,6 +496,7 @@ export default function ScanClient() {
     resetCropBox();
     setSecondsLeft(SCAN_S);
     setProgress(0);
+    setStage(0);
     setLiveBpm(null);
     scanningRef.current = true;
     setPhase("scanning");
@@ -471,9 +531,10 @@ export default function ScanClient() {
     try {
       const t0 = s.t[0];
       const span = (s.t[s.t.length - 1] - t0) / 1000;
+      const lv = levelFlashTrace(s.t, s.rgb, s.start);
       const scan = analyzeScan(
-        s.t.map((t) => t - t0),
-        s.rgb,
+        lv.t.map((t) => t - lv.t[0]),
+        lv.rgb,
         { faceFrac, measuredFps: s.t.length / Math.max(span, 1) },
       );
       const heartRate = await inferFusedHr(cropsRef.current, scan.hr_bpm!, scan.sqi);
@@ -564,10 +625,21 @@ export default function ScanClient() {
         </div>
       )}
 
+      {scanning && <div className="fh-flash" style={{ background: FLASH[stage][0] }} aria-hidden />}
       <div className={`fh-capture${scanning ? " fh-capture-center" : ""}`} hidden={!capture}>
         <div className="fh-cam" style={{ "--cam-ratio": ratio } as CSSProperties}>
           <video ref={videoRef} autoPlay playsInline muted />
           <canvas ref={overlayRef} aria-hidden />
+          {scanning && (
+            <>
+              <div key={stage} className="fh-cam-tint" style={{ borderColor: FLASH[stage][0] }} aria-hidden />
+              <div className="fh-brackets" aria-hidden />
+              <span className="fh-cam-badge num">
+                <i style={{ background: FLASH[stage][0] }} />
+                {Math.round(progress * 100)}% · {FLASH[stage][1]} light
+              </span>
+            </>
+          )}
           {phase === "loading" && (
             <div className="fh-cam-cover" role="status">
               {needsTap ? (
@@ -588,7 +660,15 @@ export default function ScanClient() {
         </div>
 
         {scanning ? (
-          <div className="fh-step">
+          <div className="fh-step fh-scan-panel">
+            <ol className="fh-stages" aria-label="Scan light">
+              {FLASH.map(([color, name], i) => (
+                <li key={name} className={i === stage ? "on" : i < stage ? "done" : undefined} aria-current={i === stage ? "step" : undefined}>
+                  <span style={{ background: color }} />
+                  {name}
+                </li>
+              ))}
+            </ol>
             <div className="fh-progress" aria-hidden>
               <span style={{ transform: `scaleX(${progress})` }} />
             </div>
@@ -598,7 +678,10 @@ export default function ScanClient() {
                 <small>Seconds remaining</small>
               </div>
               <div>
-                <span className="fh-live-value">{liveBpm ?? "…"}</span>
+                <span className="fh-live-value fh-beat">
+                  <Icon name="heart" size={26} />
+                  {liveBpm ?? "…"}
+                </span>
                 <small>Live heart rate (bpm)</small>
               </div>
             </div>
@@ -644,8 +727,13 @@ export default function ScanClient() {
 
       {phase === "processing" && (
         <div className="fh-center fh-step" role="status">
-          <div className="fh-spin" />
+          <div className="fh-orb" aria-hidden>
+            <span />
+            <span />
+            <Icon name="heart" size={34} />
+          </div>
           <h1 className="fh-h2">Analyzing your scan</h1>
+          <p className="muted">Building your wellness report.</p>
         </div>
       )}
 

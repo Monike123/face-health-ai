@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { analyzeScan, hrFromTrace } from "./rppg";
+import { analyzeScan, flashStage, hrFromTrace, levelFlashTrace } from "./rppg";
 
 const root = dirname(fileURLToPath(import.meta.url));
 
@@ -110,5 +110,16 @@ describe("analyzeScan", () => {
     const r = analyzeScan(t_ms, t_ms.map(() => [128, 128, 128]));
     assert.ok(r.hr_bpm !== null);
     for (const v of Object.values(r.vitals)) assert.ok(Number.isFinite(v));
+  });
+
+  it("levels RGB screen-light stages before heart-rate analysis", () => {
+    const { t_ms, rgb } = synth(72);
+    const lit = rgb.map((r, i) => {
+      const k = flashStage(t_ms[i] / 1000);
+      return r.map((v, c) => (c === k ? v * 1.4 : v));
+    });
+    const lv = levelFlashTrace(t_ms, lit, 0);
+    assert.ok(lv.t.length < t_ms.length);
+    assert.ok(Math.abs(analyzeScan(lv.t, lv.rgb).hr_bpm! - 72) < 3);
   });
 });

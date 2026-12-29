@@ -4,6 +4,8 @@ Only measured results are quoted here. The web UI makes no accuracy claims.
 
 ## How each metric is calculated
 
+The screen shows red, green and blue for 6 s each, then white. Before analysis, `levelFlashTrace` drops 0.8 s after each switch and rescales every stage to a shared channel mean. PhysNet crops come from the white stage. The effect of this lighting on real-device accuracy has not been measured.
+
 | Metric | Kind | Calculation |
 | :--- | :--- | :--- |
 | Heart rate | Measured | Best of POS, CHROM and Green, fused by SQI with PhysNetV2 on the final 4.3 s |
